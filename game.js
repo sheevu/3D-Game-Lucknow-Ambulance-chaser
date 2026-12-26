@@ -1406,6 +1406,10 @@ function landmark() {
   }
 }
 function terminal() {
+  for (const [name,x,z] of [["Stretcher_01",5,11],["Medical_Kit",-5,11],["Oxygen_Cylinder",-5.6,11],["Cone_01",6,16],["Cone_01",-6,16]]) {
+    const prop=buildDesign("PRP_"+name,box,batch,sign);
+    put(hospital,prop,x,-new T.Box3().setFromObject(prop).min.y,z);
+  }
   for (let i = 0; i < 4; i++)
     put(
       hospital,
@@ -1527,7 +1531,7 @@ function instruments() {
 <article><div id=time></div><canvas width=200 height=160></canvas></article>
 <div class=toast></div><div class=meters><div id=boostBtn>${btn("Siren", surge)}</div><div class=track><div id=fuel></div></div><span id=hp></span><div class=track><div id=bar></div></div></div>
 <div id=pts></div>
-<div class=fight>${bike ? btn("K Kick", () => strike(2)) + btn("J Punch", () => strike(1)) : arcade ? btn("Q Kick", () => strike(2)) + btn("E Punch", () => strike(1)) + "<span id=jet>" + btn("Nitro", nitrous) + "</span>" : ""}</div></div>`;
+<div class=fight>${bike ? btn("K Kick", () => strike(2)) + btn("J Punch", () => strike(1)) : btn("Q Kick", () => strike(2)) + btn("E Punch", () => strike(1)) + (arcade ? "<span id=jet>" + btn("Nitro", nitrous) + "</span>" : "")}</div></div>`;
 }
 function celebrate() {
   state = "victory";
@@ -2321,7 +2325,44 @@ function outline(p) {
   }
 }
 const chosen = (i) => (i < 5 ? drive() : i < 20 ? member() : van());
+import {buildDesign, designs} from "./designs.js";
+const collection = ["People","Transport","City","Equipment","Effects"];
+const prefixes = ["CHR","VEH","ENV","PRP","UI3D"];
+const category = name => name.startsWith("FX_") ? 4 : prefixes.indexOf(name.split("_")[0]);
+const titleOf = name => name.replace(/^[^_]+_/,"").replace(/_01$/,"").replaceAll("_"," ").replace(/([a-z])([A-Z])/g,"$1 $2");
+let exhibit = false;
+function showDesign(i) {
+  exhibit=true;
+  if(model) dispose(model);
+  previewFleet=null;
+  model=group(showroom);
+  const name=designs[i], section=category(name);
+  const object=buildDesign(name,box,batch,sign);
+  const bounds=new T.Box3().setFromObject(object);
+  const center=bounds.getCenter(new T.Vector3());
+  const size=bounds.getSize(new T.Vector3());
+  const scale=1.85/Math.max(size.y,Math.hypot(size.x,size.z));
+  object.position.set(-center.x,-bounds.min.y,-center.z);
+  model.add(object);
+  model.scale.setScalar(scale);
+  model.userData.focus=Math.max(.35,size.y*scale/2);
+  angle=-.42;
+  actions=[];
+  const step=n=>showDesign((i+n+designs.length)%designs.length);
+  const back=()=>openStudio(index);
+  page("studio",'<div class=studioTop>'+btn("‹ Studio",back)+'<strong>LUCKNOW • 3D COLLECTION</strong></div>'+
+    '<div class=studioTabs>'+collection.map((label,k)=>btn(label,()=>showDesign(designs.findIndex(n=>category(n)===k)),k===section?"current":"")).join("")+'</div>'+
+    '<div class=rosterList>'+designs.map((n,k)=>category(n)===section?btn(titleOf(n),()=>showDesign(k),k===i?"current":""):"").join("")+'</div>'+
+    '<div class=viewport><div class=spinKeys>'+btn("↶",()=>angle-=.6)+btn("Reset view",()=>angle=-.42)+btn("↷",()=>angle+=.6)+'</div></div>'+
+    '<div class=specs><small>'+collection[section]+' / '+(i+1)+' OF '+designs.length+'</small><h3>'+titleOf(name)+'</h3><div class=ability>Drag to rotate this procedural model.</div>'+btn("Return to studio",back,"gold")+'</div>'+
+    '<div class=slots>'+btn("‹ Previous",()=>step(-1))+btn("Next ›",()=>step(1))+'</div>');
+  ui.className="studio collection";
+  stageRect=ui.querySelector(".viewport");
+  ui.querySelectorAll(".current").forEach(el=>el.scrollIntoView({inline:"nearest",block:"nearest"}));
+}
+
 function openStudio(i) {
+  exhibit=false;
   index = i;
   tab = catalog[i].tab;
   anim = 0;
@@ -2407,7 +2448,7 @@ function renderStudio(rebuild) {
           : "",
       )
       .join("") +
-    "</div>" +
+    btn("3D Collection",()=>showDesign(0),"archive") + "</div>" +
     "<div class=rosterList>" +
     rows +
     "</div><div class=viewport><div class=spinKeys>" +
@@ -2485,13 +2526,14 @@ function drawStudio() {
   let rect = stageRect.getBoundingClientRect(),
     w = innerWidth,
     h = innerHeight,
-    car = tab >= 4,
+    car = !exhibit && tab >= 4,
     moto = index === 26;
   let size = car ? (moto ? 2.18 : 4.08) : 1.06,
     target = car ? (moto ? 1.04 : 1.5) : 1;
   basePlate.scale.set(size, 1, size);
   model.rotation.y = angle;
   if (car) previewFleet.animate(t, anim ? 3 : 0, 1, 0, true);
+  else if(exhibit) target=model.userData.focus;
   else pose(model, motions[anim].toLowerCase(), t);
   let length = car ? (moto ? 4.7 : 9.1) : 2.8;
   let distance =
@@ -2819,7 +2861,7 @@ function surge() {
 }
 let kind;
 function strike(k) {
-  if ((!bike && !arcade) || cool > 0 || state !== "play") return;
+  if (cool > 0 || state !== "play") return;
   kind = k;
   let rival = traffic
     .filter((o) => o.k === "rider" && !o.done)
@@ -3020,6 +3062,15 @@ function tick(dt) {
       toast("+" + prize + (kind === 1 ? " PUNCH!" : " KICK!"));
       continue;
     }
+    if (!bike && o.k==="barrier" && attack>0 && dz>0 &&
+        dz < (member()===9 ? 8 : 6) && edge < (kind===2 ? 1.6 : .8)) {
+      o.done=true;
+      o.blast=.75;
+      o.direction=side=o.x<x?-1:1;
+      score+=member()===11 ? 300 : 100;
+      toast("BARRIER CLEARED");
+      continue;
+    }
     if (jump > 0.65 && dz < 0) {
       o.done = true;
       continue;
@@ -3129,7 +3180,7 @@ onresize = resize;
 resize();
 onkeydown = (e) => {
   if (state === "studio") {
-    if (e.code === "Escape") closeStudio();
+    if (e.code === "Escape") exhibit ? openStudio(index) : closeStudio();
     if (e.code === "ArrowLeft") angle -= 0.52;
     if (e.code === "ArrowRight") angle += 0.52;
     return;
@@ -3150,7 +3201,7 @@ onkeydown = (e) => {
     cfg.high = !cfg.high;
     save();
   }
-  if (arcade && !bike) {
+  if (!bike) {
     if (e.code === "KeyQ") strike(2);
     if (e.code === "KeyE") strike(1);
     if (e.code === "KeyN") nitrous();

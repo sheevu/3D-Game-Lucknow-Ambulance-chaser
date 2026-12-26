@@ -36,6 +36,15 @@ const { chromium } = require("playwright-core"),
         };
       await click('button:has-text("Garage")');
       await shot("van");
+      await click(".archive");
+      for (let n=1;n<=5;n++) {
+        await click(".studioTabs button:nth-child("+n+")");
+        await click(".slots button:last-child");
+        assert(await p.locator(".collection .specs h3").isVisible());
+        if(n===3) await shot("collection");
+      }
+      await click(".collection .gold");
+      assert.equal(await p.locator(".specs h3").textContent(),"108 Voxel Van");
       await click(".rosterList button:nth-child(2)");
       assert(await p.locator(".specs .gold").isDisabled());
       await p.evaluate(() => {

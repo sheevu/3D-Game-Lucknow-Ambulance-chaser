@@ -29,3 +29,11 @@ Use Node 24 and npm. The checked-in build runs without installing development de
 The build bundles game.js into shell.html using esbuild. Tests require Microsoft Edge installed locally. qa.cjs runs instrumented checks in an isolated browser including a simulated route. studio-test.cjs exercises the built file at 1280×720 and 390×844 and uses test-only browser storage to fund a purchase. It records screenshots and estimates frame rate using animation callbacks. Headless measurements do not establish physical-device performance.
 
 The source uses shared geometry, grouped voxel parts, instanced foliage, pooled effects, a capped pixel ratio and distance-based visibility. Saved games are local to the browser. There is no backend.
+
+### Lucknow 3D Collection
+
+Open 3D Collection from either studio section. Browse 102 procedural exhibits across People, Transport, City, Equipment and Effects. Previous and Next cycle through the full set. Return to studio restores the preview without changing the equipped team. Collection models are static studies. The playable roster uses separate articulated models.
+
+The game includes recipes.json. To regenerate it after editing the supplied pack, run `python compile-pack.py ../Lucknow_Ambulance_3D_Pack/source` followed by `npm run build`. Only run the compiler on trusted Python source. It records primitive drawing commands and leaves Blender exports and texture images out of the build. The renderer simplifies bevels, lighting and labels and fits each exhibit to the platform.
+
+In Rescue, press Q or tap Kick for a wider strike, or use E or Punch at close range. Time the action just before reaching a barricade. Clearing it earns 100 points or 300 with Hospital Guard. Look for the stretcher, oxygen cylinder, cones and medical kit at the hospital.

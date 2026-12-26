@@ -2,6 +2,13 @@ let fs = require("fs"),
   source = fs.readFileSync("game.js", "utf8");
 let tests = `
 function check(ok,name){if(!ok)throw Error(name);console.log(name)}
+check(designs.length===102,"102 procedural designs")
+for(let i=0;i<designs.length;i++){
+  showDesign(i)
+  let bounds=new T.Box3().setFromObject(model)
+  if(bounds.isEmpty()||!Number.isFinite(bounds.getSize(new T.Vector3()).length())) throw Error(designs[i])
+}
+closeStudio()
 for(let i=0;i<20;i++){
 let m=person(i)
 for(let animation of motions){pose(m,animation.toLowerCase(),1,1);m.updateMatrixWorld(true);m.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('bad pose '+i)})}
@@ -39,6 +46,11 @@ resetLane(0,5,24);spawn(0,1,'hole',0);tick(.01);check(health===100,'4x4')
 resetLane(0,5,21);health=90;tick(.01);check(health>90&&v<1.4,'ICU')
 resetLane(0,5,22);surge();check(boost>3,'turbo')
 resetLane(0,5,25);spawn(2.1,1,'car',0);tick(.01);check(!hits,'electric')
+arcade=false
+for(let action of [1,2]){
+ resetLane(0,11);spawn(0,5,"barrier",0);strike(action);tick(.01)
+ check(traffic[0].done&&score>=300&&hits===0,"rescue crew clears barrier "+action)
+}
 resetLane(0,15);arcade=false;start()
 
 start();spawn(0,19,'barrier',0);spawn(1,14,'car',12);spawn(0,41,'bus',0);spawn(0,81,'car',11);spawn(0,32,'ramp',0);surge();check(traffic.slice(0,3).every(o=>o.blast>0&&o.done)&&!traffic[3].done&&!traffic[4].done&&v>60&&power===0,'shockwave');tick(.1);check(hits===0&&health===100&&v>70,'burst');start();spawn(0,2,'car',0);tick(.01);check(hits===1&&health===82&&remain<58,'collision')
