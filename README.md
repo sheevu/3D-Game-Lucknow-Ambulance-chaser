@@ -13,10 +13,12 @@ All 20 humans and the 108 Voxel Van are free. Victories pay 150 rescue points pl
 ### Play
 
 - Rescue takes you 2,500 metres in 60 seconds. Complete each city to unlock the next. The route is fictional.
-- Steer with A/D, left/right arrows or drag. Space or Shift triggers Siren-Nitro. Pass closely to recharge. Centre on orange ramps to gain distance. Press C for camera and Escape for pause.
-- Arcade uses your rescue vehicle and adds crew combat against purple riders. Q kicks, E punches and N spends one of three nitro charges. The crew rides pillion on the Bike Ambulance. Use the on-screen buttons on touch devices.
-- Road Rage is a separate motorcycle challenge using J and K. It has a dedicated sport bike and does not replace your rescue selection.
-- Settings include graphics quality, audio, reduced motion, steady lights and overhead camera. Use lower graphics on slower devices.
+- Auto acceleration is on. Use ← and → to steer, ↑ for extra acceleration and ↓ to brake. Space jumps. Hold left Shift to use Siren-Nitro. Release to conserve fuel.
+- A kicks left, D kicks right, W punches, and S plays the double horn. C cycles scenic, chase and overhead cameras. Esc pauses or resumes.
+- On touchscreens hold the left steering and brake buttons or the right Nitro button. Tap the other actions. Vibration depends on browser and hardware support.
+- Medkits restore stability and add three seconds. Canisters recharge nitro. Chain close passes, drifts, ramp jumps, ring boosts and takedowns within four seconds to build a multiplier up to 5×.
+- Arcade adds frequent rival riders. Road Rage uses a separate sport bike with three initial nitro charges.
+- Settings include graphics, audio, reduced motion and steady lights.
 
 ### Build and test
 
@@ -36,4 +38,8 @@ Open 3D Collection from either studio section. Browse 102 procedural exhibits ac
 
 The game includes recipes.json. To regenerate it after editing the supplied pack, run `python compile-pack.py ../Lucknow_Ambulance_3D_Pack/source` followed by `npm run build`. Only run the compiler on trusted Python source. It records primitive drawing commands and leaves Blender exports and texture images out of the build. The renderer simplifies bevels, lighting and labels and fits each exhibit to the platform.
 
-In Rescue, press Q or tap Kick for a wider strike, or use E or Punch at close range. Time the action just before reaching a barricade. Clearing it earns 100 points or 300 with Hospital Guard. Look for the stretcher, oxygen cylinder, cones and medical kit at the hospital.
+Use kick or punch just before a barricade to break it for points. Hospital Guard gets a larger bonus.
+
+### Local HTTP preview
+
+Run `node serve.cjs` from the checkout and open http://127.0.0.1:8089/. In another terminal run `node street-test.cjs` to check the served build at desktop, portrait and landscape sizes, including simultaneous touch steering and nitro.

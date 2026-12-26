@@ -155,12 +155,12 @@ const { chromium } = require("playwright-core"),
       assert.match(await p.locator(".teamTag").innerText(), /RAJU RAPID/i);
       assert.match(await p.locator(".teamTag").innerText(), /INSPECTOR/i);
       if (mobile) {
-        await click("#boostBtn button");
-        await click(".fight > button:first-child");
+        await click(".ShiftLeft");
+        await click(".KeyA");
         await click("aside button:first-child");
       } else {
         await p.keyboard.press("Shift");
-        await p.keyboard.press("q");
+        await p.keyboard.press("a");
         await p.keyboard.press("Escape");
       }
       await click('button:has-text("Resume")');

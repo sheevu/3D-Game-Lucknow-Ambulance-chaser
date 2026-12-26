@@ -114,7 +114,7 @@ function box(p, col, x, y, z, w, h, l, g = cube) {
   m.castShadow = m.receiveShadow = true;
   return m;
 }
-function batch(p) {
+function batch(p, includeRounded = false) {
   let a = [];
   p.updateWorldMatrix(true, true);
   let inv = p.matrixWorld.clone().invert();
@@ -124,7 +124,7 @@ function batch(p) {
       o.isMesh &&
       !o.material.map &&
       !o.material.transparent &&
-      o.geometry !== round
+      (includeRounded || o.geometry !== round)
     ) {
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
@@ -195,6 +195,17 @@ for (let i = 0; i < 42; i++) {
   o.castShadow = false;
   shards.push(o);
 }
+const dust = new T.InstancedMesh(
+  cube,
+  new T.MeshBasicMaterial({
+    color: 0xf1cea7,
+    transparent: true,
+    opacity: 0.52,
+  }),
+  14,
+);
+dust.frustumCulled = false;
+S.add(dust);
 function particles(run, dt) {
   let count = 0;
   for (let p of parts)
@@ -205,7 +216,7 @@ function particles(run, dt) {
           z > 6 ||
           z < -45 ||
           p.userData.zone === 2 ||
-          (s < 0 && (p.userData.zone === 3 || city === 1))
+          (s > 0 && (p.userData.zone === 3 || city === 1))
         )
           continue;
         for (let k = 0; k < 3 && count < 18; k++) {
@@ -231,6 +242,25 @@ function particles(run, dt) {
     o.position.set(x + (i % 2 ? 1 : -1), 0.4 + f, -d + 3 + f * 5);
     o.scale.setScalar(0.4 + f * 1.2);
   }
+  dust.visible = run && v > 12 && jump < 0.1 && !cfg.calm;
+  if (dust.visible)
+    for (let i = 0; i < 14; i++) {
+      const f = (t * 2.8 + i / 14) % 1,
+        size = (1 - f) * (0.09 + 0.14 * Math.abs(roll));
+      dust.setMatrixAt(
+        i,
+        new T.Matrix4()
+          .makeScale(size, size, size)
+          .setPosition(
+            x +
+              (i % 2 ? 1 : -1) * (small() || bike ? 0.15 : 1) +
+              f * Math.sin(i),
+            0.12 + f * 0.52,
+            -d + (small() || bike ? 1 : 2.4) + f * 3,
+          ),
+      );
+    }
+  dust.instanceMatrix.needsUpdate = true;
   sparks -= dt;
   shards.forEach((o, i) => {
     o.visible = run && sparks > 0;
@@ -254,7 +284,6 @@ function particles(run, dt) {
   }
 }
 let arcade = false,
-  nitro = 3,
   jet = 0,
   spin = [],
   doors = [],
@@ -283,6 +312,19 @@ const sky = texture(1800, 1000, (c) => {
   );
   c.fillStyle = g;
   c.fillRect(0, 0, 1800, 1000);
+  for (let j = 0; j < 22; j++) {
+    const x = (j * 397) % 1900,
+      y = (j * 83) % 310;
+    const haze = c.createRadialGradient(x, y, 0, x, y, 145);
+    haze.addColorStop(0, "#ffdbac88");
+    haze.addColorStop(1, "#ffb58800");
+    c.save();
+    c.translate(0, y * 0.75);
+    c.scale(1, 0.25);
+    c.fillStyle = haze;
+    c.fillRect(x - 150, y - 150, 300, 300);
+    c.restore();
+  }
   for (let i = 0; i < 40; i++) {
     let x = (i * 497) % 1840,
       y = (i * 137) % 320;
@@ -407,7 +449,7 @@ function pave(p) {
   m.receiveShadow = true;
 }
 const themes = [
-  ["DHURANDHAR", "धुरंधर   /   CINEMA", "#200d16", "#ff5323"],
+  ["DHURANDHAR:", "THE REVENGE", "#200d16", "#ff5323"],
   ["HANUMAN ANSH", "हनुमान अंश   /   CINEMA", "#741720", "#ffd860"],
   ["YOGI JI", "योगी जी", "#ff982e", "#173e29"],
   ["BJP", "भाजपा", "#ff982e", "#173e29"],
@@ -481,9 +523,9 @@ function poster() {
 function advertising(p) {
   let n = -p.position.z / 100;
   for (let s of [-1, 1]) {
-    let z = s < 0 ? 24 : -18;
-    if (n === 0) z = s < 0 ? -21 : -26;
-    let h = 6.35 + (n % 2) * 1.7;
+    let z = s < 0 ? 24 : -10;
+    if (n === 0) z = s < 0 ? -21 : -29;
+    let h = 7.9 + (n % 2) * 1.1;
     let a = group(p, s * 9.54, h, z);
     a.rotation.y = -s * 0.49;
     box(a, navy, 0, 0, 0, 7.7, 2.61, 0.26);
@@ -493,7 +535,7 @@ function advertising(p) {
   }
   if (n % 3 === 2) {
     for (let s of [-1, 1]) {
-      if (s < 0 && p.userData.zone === 3) continue;
+      if (s > 0 && p.userData.zone === 3) continue;
       let a = group(p, s * 12.12, 7.06, s * 28);
       a.rotation.y = -s * 1.14;
       box(a, black, 0, 0, 0, 9, 3, 0.23);
@@ -538,7 +580,9 @@ function shock() {
       o.done ||
       dz < -4 ||
       dz > (member() === 8 ? 92 : 64) ||
-      o.k === "ramp" ||
+      ["ramp", "kit", "can", "cow", "breaker", "hole", "puddle"].includes(
+        o.k,
+      ) ||
       Math.abs(x - o.x) > o.w + (member() === 8 ? 7 : 3.4)
     )
       continue;
@@ -1258,7 +1302,7 @@ function fleet(id) {
 
 function personnel(p, zone) {
   for (let s of [-1, 1]) {
-    if (s < 0 && zone === 3) continue;
+    if (s > 0 && zone === 3) continue;
     for (let i = 0; i < 8; i += cfg.quality ? 1 : 2) {
       let m = put(
         p,
@@ -1276,7 +1320,7 @@ function ornament(p, zone) {
   if (zone === 2) return;
   let a = group(p);
   for (let s of [-1, 1]) {
-    if (s < 0 && zone === 3) continue;
+    if (s > 0 && zone === 3) continue;
     for (let i = 0; i < 10; i++) {
       let z = 45 - i * 10;
       for (let q of [-3, 0, 3]) {
@@ -1302,7 +1346,7 @@ function decorate(p, zone) {
   let a = group(p),
     props = [];
   for (let s of [-1, 1]) {
-    if (zone === 3 && s === -1) continue;
+    if (zone === 3 && s === 1) continue;
     for (let i = 0; i < 5; i++) {
       let z = 40 - i * 20,
         X = s * 9.4;
@@ -1332,10 +1376,7 @@ function decorate(p, zone) {
           box(a, 0xbd7250, s * 11, 4.75, z + q * 0.54, 0.14, 1, 0.14);
       }
       if (i === 1 || i === 3) {
-        let m = group(p, X, 0.12, z + 3);
-        m.rotation.y = 0.7;
-        motor(m, false);
-        for (let o of [...m.children]) if (o.position.y > 1.16) m.remove(o);
+        put(p, trafficModel("parked"), X, 0.12, z + 3).rotation.y = 0.7;
       }
       for (let j = 0; j < 31; j++)
         props.push([
@@ -1393,8 +1434,9 @@ function decorate(p, zone) {
 function landmark() {
   let a = group(road, 0, 0, -1310);
   gate(a, 0);
-  for (let z of [-495, -1830, -2435]) {
-    let b = group(road, -18, 0, z);
+  boostGate(a);
+  for (let z of [-94, -495, -1830, -2435]) {
+    let b = group(road, 17, 0, z);
     box(b, 0xb9654d, 0, 12, 0, 5, 24, 5);
     for (let y of [7, 14, 18, 23]) box(b, 0xfcd398, 0, y, 0, 6, 0.45, 6);
     box(b, 0xffeab5, 0, 20.5, 2.57, 3.7, 3.7, 0.24, ball);
@@ -1406,9 +1448,15 @@ function landmark() {
   }
 }
 function terminal() {
-  for (const [name,x,z] of [["Stretcher_01",5,11],["Medical_Kit",-5,11],["Oxygen_Cylinder",-5.6,11],["Cone_01",6,16],["Cone_01",-6,16]]) {
-    const prop=buildDesign("PRP_"+name,box,batch,sign);
-    put(hospital,prop,x,-new T.Box3().setFromObject(prop).min.y,z);
+  for (const [name, x, z] of [
+    ["Stretcher_01", 5, 11],
+    ["Medical_Kit", -5, 11],
+    ["Oxygen_Cylinder", -5.6, 11],
+    ["Cone_01", 6, 16],
+    ["Cone_01", -6, 16],
+  ]) {
+    const prop = buildDesign("PRP_" + name, box, batch, sign);
+    put(hospital, prop, x, -new T.Box3().setFromObject(prop).min.y, z);
   }
   for (let i = 0; i < 4; i++)
     put(
@@ -1458,23 +1506,120 @@ function burst(msg) {
   o.start();
   o.stop(ctx.currentTime + 0.22);
 }
-function nitrous() {
-  if (arcade && !bike && nitro && jet <= 0 && state === "play") {
-    nitro--;
-    jet = 2.15;
-    toast("NITRO!");
-  }
+let cameraMode = cfg.cameraMode ?? 0,
+  drift = 0,
+  chain = 0,
+  comboTime = 0,
+  heldBoost = false,
+  ringIndex = 0;
+const held = new Map();
+function down(key) {
+  if (keys[key]) return true;
+  for (const button of held.values()) if (button === key) return true;
+  return false;
 }
+const buzz = (ms) =>
+  navigator.userActivation?.hasBeenActive && navigator.vibrate?.(ms);
+function cameraNext() {
+  cameraMode = (cameraMode + 1) % 3;
+  cfg.cameraMode = cameraMode;
+  save();
+  toast(["SCENIC", "CHASE", "TOP DOWN"][cameraMode]);
+}
+function soundFX(from, to, length, delay = 0, type = "triangle") {
+  if (!ctx || !cfg.sound) return;
+  const at = ctx.currentTime + delay,
+    voice = ctx.createOscillator(),
+    vol = ctx.createGain();
+  voice.type = type;
+  voice.frequency.setValueAtTime(from, at);
+  voice.frequency.exponentialRampToValueAtTime(to, at + length);
+  vol.gain.setValueAtTime(0.001, at);
+  vol.gain.linearRampToValueAtTime(0.105, at + 0.015);
+  vol.gain.exponentialRampToValueAtTime(0.001, at + length);
+  voice.connect(vol).connect(ctx.destination);
+  voice.start(at);
+  voice.stop(at + length);
+}
+function horn() {
+  for (const delay of [0, 0.17])
+    for (const hz of [510, 640]) soundFX(hz, hz * 0.98, 0.15, delay, "square");
+  let reply = false;
+  for (const o of traffic)
+    if (!o.done && o.speed && o.pos > d && o.pos < d + 32) {
+      o.target = o.x > x ? 7 : -7;
+      reply = true;
+    }
+  if (reply) soundFX(330, 285, 0.33, 0.39, "sawtooth");
+}
+function leap(ramp = false) {
+  if (jump > 0 || vy > 0) return;
+  vy = ramp ? 12 : 10;
+  soundFX(80, 850, 0.23, 0, "sawtooth");
+}
+function action(code) {
+  if (state !== "play") return;
+  if (code === "Space") leap();
+  if (code === "KeyC") cameraNext();
+  if (code === "KeyA" || code === "KeyD") strike(2, code === "KeyA" ? -1 : 1);
+  if (code === "KeyW") strike(1);
+  if (code === "KeyS") horn();
+}
+function award(points, label, charge) {
+  chain = comboTime > 0 ? Math.min(chain + 1, 5) : 1;
+  comboTime = 4;
+  score += points * chain;
+  if (!bike) power = Math.min(100, power + charge);
+  toast("+" + points * chain + " " + label + (chain > 1 ? " ×" + chain : ""));
+}
+function controlsPad() {
+  const pad = (key, label, hold = false) =>
+    '<button class="' +
+    key +
+    '" data-key="' +
+    key +
+    '" ' +
+    (hold ? "data-hold" : "") +
+    ">" +
+    label +
+    "</button>";
+  return (
+    '<div class="pad leftPad">' +
+    pad("ArrowLeft", "◀", true) +
+    pad("ArrowRight", "▶", true) +
+    pad("ArrowDown", "Brake", true) +
+    '</div><div class="pad rightPad">' +
+    pad("KeyA", "Kick L") +
+    pad("KeyW", "Punch") +
+    pad("KeyD", "Kick R") +
+    pad("KeyS", "Horn") +
+    pad("Space", "Jump") +
+    pad("ShiftLeft", "Nitro", true) +
+    "</div>"
+  );
+}
+ui.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("[data-key]");
+  if (!b || state !== "play") return;
+  e.preventDefault();
+  b.setPointerCapture(e.pointerId);
+  if (b.hasAttribute("data-hold")) held.set(e.pointerId, b.dataset.key);
+  else action(b.dataset.key);
+});
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+  ui.addEventListener(event, (e) => held.delete(e.pointerId));
 function drawHUD() {
   let q = (s) => ui.querySelector(s);
   q("#hp").textContent = bike
     ? "RIVALS " + ko + "/" + (city + 3)
-    : "PATIENT  " + Math.ceil((health * 100) / cap()) + "%";
+    : "PATIENT HEALTH  " + Math.ceil((health * 100) / cap()) + "%";
   q("#bar").style.width =
     (bike ? (ko * 100) / (3 + city) : (health * 100) / cap()) + "%";
   q("#fuel").style.width = (bike ? (power * 100) / 3 : power) + "%";
   q("#time").textContent =
-    remain > 59 ? "1:00" : "0:" + String(Math.ceil(remain)).padStart(2, "0");
+    Math.floor(Math.ceil(remain) / 60) +
+    ":" +
+    String(Math.ceil(remain) % 60).padStart(2, "0");
   q("#time").style.color = remain < 11 ? "#ff7054" : "white";
   q("#dist").textContent =
     (city
@@ -1492,16 +1637,13 @@ function drawHUD() {
     Math.ceil(2500 - d) +
     " m";
   q("#progress").style.width = d / 25 + "%";
-  q("#pts").innerHTML = Math.round(v * 3.6) + "<small> km/h</small>";
+  q("#speed").textContent = Math.round(v * 3.6);
   q("#points").textContent = String(score).padStart(6, "0") + " PTS";
   q(".toast").textContent = t < until ? notice : "";
-  q("#boostBtn button").textContent =
-    boost > 0
-      ? "BOOST " + boost.toFixed(1)
-      : bike
-        ? "NITRO ×" + power
-        : "SIREN-NITRO " + (power === 100 ? "READY" : Math.floor(power) + "%");
-  if (q("#jet")) q("#jet button").textContent = "N · NITRO ×" + nitro;
+  q("#boostBtn").textContent = bike
+    ? "NITRO ×" + power
+    : "SIREN NITRO  " + Math.floor(power) + "%";
+  ui.classList.toggle("boosting", boost > 0 && !cfg.steady);
   let c = q("canvas").getContext("2d");
   c.fillStyle = "#182534";
   c.fillRect(0, 0, 200, 160);
@@ -1526,12 +1668,12 @@ function drawHUD() {
   c.fill();
 }
 function instruments() {
-  return `<div class=game><aside>${btn(icon("pause"), pause)} ${btn("C", () => (cfg.high = !cfg.high))}<div id=points></div>${bike ? "" : "<div class=teamTag>" + catalog[drive()].name + "<br>" + catalog[member()].name + "</div>"}</aside>
+  return `<div class=game><aside>${btn(icon("pause"), pause)} ${btn("C", cameraNext)}<div id=points></div>${bike ? "" : "<div class=teamTag>" + catalog[drive()].name + "<br>" + catalog[member()].name + "</div>"}</aside>
 <header>${city ? cities[city] + " → HOSPITAL" : "HAZRATGANJ <b>➜</b> RUMI DARWAZA <b>➜</b> KGMU"}<div class=track><div id=progress></div></div><small id=dist></small></header>
 <article><div id=time></div><canvas width=200 height=160></canvas></article>
-<div class=toast></div><div class=meters><div id=boostBtn>${btn("Siren", surge)}</div><div class=track><div id=fuel></div></div><span id=hp></span><div class=track><div id=bar></div></div></div>
-<div id=pts></div>
-<div class=fight>${bike ? btn("K Kick", () => strike(2)) + btn("J Punch", () => strike(1)) : btn("Q Kick", () => strike(2)) + btn("E Punch", () => strike(1)) + (arcade ? "<span id=jet>" + btn("Nitro", nitrous) + "</span>" : "")}</div></div>`;
+<div class=toast></div><div class=meters><div id=boostBtn></div><div class=track><div id=fuel></div></div><span id=hp></span><div class=track><div id=bar></div></div></div>
+<div id=pts><span id=speed></span><small> km/h</small></div>
+${controlsPad()}<div class=fight> A / D · KICK &nbsp; W · PUNCH &nbsp; S · HORN &nbsp; SPACE · JUMP &nbsp; SHIFT · NITRO</div></div>`;
 }
 function celebrate() {
   state = "victory";
@@ -1555,7 +1697,7 @@ function effects(run, studio, dt) {
     live.animate(t, run && attack > 0 ? kind : 0, side, d);
     if (run && slow > 0.83) pose(live.mate, "knockback", t);
   }
-  let target = run && !cfg.calm && (jet > 0 || boost > 0) ? 61 : 50;
+  let target = run && !cfg.steady && (jet > 0 || boost > 0) ? 61 : 50;
   C.fov += (target - C.fov) * Math.min(1, dt * 5);
   C.updateProjectionMatrix();
 }
@@ -1646,6 +1788,39 @@ function motor(p, player) {
     }
   }
 }
+// Traffic has no articulated parts. Share a single baked prototype per paint variant.
+const trafficModels = new Map();
+function trafficModel(kind, paint = 0) {
+  const variant =
+    kind === "bus"
+      ? city
+      : kind === "car"
+        ? paint % 4
+        : kind === "auto"
+          ? paint % 2
+          : 0;
+  const key = kind + variant;
+  if (!trafficModels.has(key)) {
+    const root = new T.Group();
+    if (kind === "parked") {
+      motor(root, false);
+      for (const child of [...root.children])
+        if (child.position.y > 1.16) root.remove(child);
+    } else car(root, kind, paint);
+    if (["parked", "scooter", "rider"].includes(kind)) {
+      root.updateMatrixWorld(true);
+      for (const child of [...root.children])
+        if (child.isGroup) {
+          for (const part of [...child.children]) root.attach(part);
+          root.remove(child);
+        }
+      batch(root, true);
+    }
+    root.traverse((o) => (o.userData.shared = true));
+    trafficModels.set(key, root);
+  }
+  return trafficModels.get(key).clone();
+}
 function car(p, k, i) {
   if (k === "rider" || k === "scooter") {
     motor(p, false);
@@ -1732,7 +1907,7 @@ function car(p, k, i) {
     w * 0.51,
     0.24,
   );
-  batch(p);
+  batch(p, true);
 }
 
 function gate(p, z) {
@@ -1773,6 +1948,34 @@ function gate(p, z) {
   }
   box(g, sand, 0, 13.1, 0, 27, 2.2, 4.1);
   box(g, cream, 0, 14.25, 0, 28, 0.43, 4.6);
+  if (city !== 2) {
+    for (const side of [-1, 1]) {
+      for (let step = 0; step < 12; step++) {
+        const height = step * 0.42;
+        const width = 8 - step * 0.6;
+        box(g, sand, (side * width) / 2, 14.6 + height, 0, width, 0.46, 3.6);
+        box(
+          g,
+          cream,
+          side * width,
+          14.6 + height,
+          1.87,
+          0.52,
+          0.53,
+          0.36,
+          ball,
+        );
+      }
+      for (const px of [9, 13]) {
+        box(g, sand, side * px, 15, 0, 1.9, 4, 1.9, cyl);
+        box(g, cream, side * px, 17, 0, 2.55, 0.38, 2.55, cyl);
+        box(g, sand, side * px, 17.4, 0, 2.27, 2.05, 2.27, ball);
+        box(g, yellow, side * px, 18.8, 0, 0.14, 1.45, 0.14);
+      }
+    }
+    box(g, cream, 0, 19.95, 0, 2.2, 2, 2.2, ball);
+    box(g, yellow, 0, 21, 0, 0.18, 2, 0.18);
+  }
   if (city !== 2)
     for (let j = -10; j <= 10; j++) {
       box(g, sand, j * 1.25, 14.89, 0, 0.87, 1.3, 1);
@@ -1780,7 +1983,9 @@ function gate(p, z) {
     }
   sign(
     g,
-    local[city] + "   •   " + cities[city].toUpperCase(),
+    city
+      ? local[city] + "   •   " + cities[city].toUpperCase()
+      : "RUMI DARWAZA",
     "#843529",
     "white",
     0,
@@ -1795,6 +2000,37 @@ let parts = [],
   sun,
   rain,
   hospital;
+const streetCache = new Map();
+function streetProp(parent, name, x, z, height, yaw = 0) {
+  if (!streetCache.has(name)) {
+    const obj = buildDesign(name, box, batch, sign);
+    const bounds = new T.Box3().setFromObject(obj);
+    const factor = height / bounds.getSize(new T.Vector3()).y;
+    obj.scale.setScalar(factor);
+    obj.userData.base = -bounds.min.y * factor;
+    obj.traverse((o) => (o.userData.shared = true));
+    streetCache.set(name, obj);
+  }
+  const prop = streetCache.get(name).clone();
+  prop.rotation.y = yaw;
+  return put(parent, prop, x, prop.userData.base, z);
+}
+const ringGeo = new T.TorusGeometry(3.1, 0.13, 8, 48);
+const goldRing = new T.MeshBasicMaterial({ color: 0xffe861 });
+const ringAura = new T.MeshBasicMaterial({
+  color: 0xffa621,
+  transparent: true,
+  opacity: 0.32,
+  blending: T.AdditiveBlending,
+  depthWrite: false,
+});
+function boostGate(g) {
+  for (const mat of [goldRing, ringAura]) {
+    const ring = put(g, new T.Mesh(ringGeo, mat), 0, 2.4, 0);
+    if (mat === ringAura) ring.scale.setScalar(1.065);
+    ring.userData.shared = true;
+  }
+}
 function block(z) {
   let zone = city
     ? 0
@@ -1840,14 +2076,14 @@ function block(z) {
         0.25,
         2.49,
       );
-    if ((city === 1 || zone === 3) && s === -1) {
+    if ((city === 1 || zone === 3) && s === 1) {
       for (let j = 0; j < 10; j++) {
-        box(p, white, -10, 0.65, j * 10 - 45, 0.18, 1.34, 0.18);
-        box(p, white, -10, 1.25, j * 10 - 45, 0.16, 0.17, 10);
+        box(p, white, 10, 0.65, j * 10 - 45, 0.18, 1.34, 0.18);
+        box(p, white, 10, 1.25, j * 10 - 45, 0.16, 0.17, 10);
         box(
           p,
           0x698aa6,
-          -61,
+          61,
           4 + (j % 4) * 3,
           j * 10 - 45,
           7,
@@ -1855,7 +2091,20 @@ function block(z) {
           8,
         );
       }
-      box(p, 0x238caa, -44, -0.32, 0, 66, 0.2, 100);
+      box(p, 0x488b98, 44, -0.32, 0, 66, 0.2, 100);
+      for (let j = 0; j < 90; j++)
+        box(
+          p,
+          j % 3 ? 0x87b7ba : 0xfcc483,
+          13 + ((j * 13) % 38),
+          -0.2,
+          ((j * 17) % 99) - 49,
+          1 + (j % 6),
+          0.02,
+          0.17,
+        );
+      for (const z of [-28, 22])
+        streetProp(p, "ENV_Statue_Elephant", 11, z, 3, -Math.PI / 2);
       continue;
     }
     for (let i = 0; i < 10; i++) {
@@ -2026,7 +2275,50 @@ function block(z) {
     5.42,
     1.41,
   );
-  if (city === 2 || (!city && z === 0)) gate(p, -49);
+  if (city === 2 || (!city && z === 0)) {
+    gate(p, -49);
+    const hub = group(p, 0.001, 0, -49);
+    boostGate(hub);
+  }
+  const n = -z / 100;
+  if (n % 3 === 1) {
+    for (const signSide of [-1, 1]) {
+      const dest = [
+        "HAZRATGANJ",
+        "RUMI DARWAZA",
+        "INDIRA NAGAR",
+        "GOMTI NAGAR",
+        "ALAMBAGH",
+        "KGMU TRAUMA CENTRE",
+      ];
+      box(p, navy, signSide * 8.35, 3.5, -36, 0.2, 7, 0.2);
+      box(p, white, signSide * 4.2, 6.7, -36, 8.32, 2.02, 0.19);
+      sign(
+        p,
+        dest[(2 * Math.floor(n / 3) + (signSide > 0 ? 1 : 0)) % 6] + " ↑",
+        "#006347",
+        "white",
+        signSide * 4.2,
+        6.7,
+        -35.88,
+        8.16,
+        1.88,
+      );
+    }
+  }
+  for (const side of [-1, 1]) {
+    streetProp(
+      p,
+      "ENV_StreetLight_Heritage",
+      side * 8.95,
+      13,
+      5.4,
+      (-side * Math.PI) / 2,
+    );
+    streetProp(p, "PRP_Cone_01", side * 7.85, -32, 0.85);
+  }
+  if (n % 2 === 0)
+    streetProp(p, "PRP_Stall_Chai", -10.6, -14, 2.8, Math.PI / 2);
   decorate(p, zone);
   batch(p);
   pave(p);
@@ -2133,11 +2425,42 @@ function spawn(x, pos, k, speed) {
   let p = group(road, x + pathX(pos), 0, -pos),
     w = 1,
     l = 2;
-  if (k === "puddle") {
+  if (k === "kit" || k === "can") {
+    const kit = k === "kit";
+    box(p, kit ? white : 0x008fff, 0, 1, 0, 1.12, 1, 0.8, kit ? cube : cyl);
+    box(p, kit ? red : yellow, 0, 1, 0.42, 0.7, 0.18, 0.07);
+    if (kit) box(p, red, 0, 1, 0.43, 0.18, 0.72, 0.08);
+    else box(p, white, 0, 1.59, 0, 0.55, 0.19, 0.55, cyl);
+    box(p, kit ? 0x35ff96 : 0x1dfcff, 0, 0.1, 0, 1.9, 0.1, 1.9, cyl);
+    sign(
+      p,
+      kit ? "+ TIME" : "NITRO",
+      kit ? "#007358" : "#00519e",
+      "white",
+      0,
+      2,
+      0,
+      1.95,
+      0.54,
+    );
+  } else if (k === "cow") {
+    streetProp(p, "CHR_Animal_Cow_01", 0, 0, 1.55, Math.PI / 2);
+    w = 1.25;
+    l = 0.6;
+  } else if (k === "breaker") {
+    for (let j = -4; j <= 4; j++)
+      box(p, j % 2 ? black : yellow, j * 0.6, 0.11, 0, 0.6, 0.23, 1.1);
+    w = 2.7;
+    l = 0.52;
+  } else if (k === "rickshaw") {
+    streetProp(p, "VEH_ERickshaw_01", 0, 0, 2, Math.PI);
+    w = 0.85;
+    l = 1.45;
+  } else if (k === "puddle") {
     box(p, 0x3485ad, 0, 0.017, 0, 3.6, 0.024, 4, cyl);
     w = 1.75;
   } else if (k === "ramp") {
-    box(p, 0xf68621, 0, 0.41, 0, 3.6, 0.22, 6).rotation.x = 0.18;
+    box(p, black, 0, 0.41, 0, 3.6, 0.22, 6).rotation.x = 0.18;
     for (let j = -2; j <= 2; j++)
       box(p, yellow, 0, 0.55 - j * 0.18, j, 3.5, 0.04, 0.36).rotation.x = 0.18;
     w = 1.8;
@@ -2152,7 +2475,7 @@ function spawn(x, pos, k, speed) {
     w = 1.75;
     l = 0.4;
   } else {
-    car(p, k, traffic.length);
+    p.add(trafficModel(k, traffic.length));
     if (k === "bus") {
       w = 1.43;
       l = 3.5;
@@ -2227,6 +2550,7 @@ ui.onclick = (e) => {
   if (b?.dataset.id) actions[b.dataset.id]();
 };
 function page(mode, html) {
+  held.clear();
   state = mode;
   ui.className =
     mode === "team"
@@ -2325,44 +2649,93 @@ function outline(p) {
   }
 }
 const chosen = (i) => (i < 5 ? drive() : i < 20 ? member() : van());
-import {buildDesign, designs} from "./designs.js";
-const collection = ["People","Transport","City","Equipment","Effects"];
-const prefixes = ["CHR","VEH","ENV","PRP","UI3D"];
-const category = name => name.startsWith("FX_") ? 4 : prefixes.indexOf(name.split("_")[0]);
-const titleOf = name => name.replace(/^[^_]+_/,"").replace(/_01$/,"").replaceAll("_"," ").replace(/([a-z])([A-Z])/g,"$1 $2");
+import { buildDesign, designs } from "./designs.js";
+const collection = ["People", "Transport", "City", "Equipment", "Effects"];
+const prefixes = ["CHR", "VEH", "ENV", "PRP", "UI3D"];
+const category = (name) =>
+  name.startsWith("FX_") ? 4 : prefixes.indexOf(name.split("_")[0]);
+const titleOf = (name) =>
+  name
+    .replace(/^[^_]+_/, "")
+    .replace(/_01$/, "")
+    .replaceAll("_", " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2");
 let exhibit = false;
 function showDesign(i) {
-  exhibit=true;
-  if(model) dispose(model);
-  previewFleet=null;
-  model=group(showroom);
-  const name=designs[i], section=category(name);
-  const object=buildDesign(name,box,batch,sign);
-  const bounds=new T.Box3().setFromObject(object);
-  const center=bounds.getCenter(new T.Vector3());
-  const size=bounds.getSize(new T.Vector3());
-  const scale=1.85/Math.max(size.y,Math.hypot(size.x,size.z));
-  object.position.set(-center.x,-bounds.min.y,-center.z);
+  exhibit = true;
+  if (model) dispose(model);
+  previewFleet = null;
+  model = group(showroom);
+  const name = designs[i],
+    section = category(name);
+  const object = buildDesign(name, box, batch, sign);
+  const bounds = new T.Box3().setFromObject(object);
+  const center = bounds.getCenter(new T.Vector3());
+  const size = bounds.getSize(new T.Vector3());
+  const scale = 1.85 / Math.max(size.y, Math.hypot(size.x, size.z));
+  object.position.set(-center.x, -bounds.min.y, -center.z);
   model.add(object);
   model.scale.setScalar(scale);
-  model.userData.focus=Math.max(.35,size.y*scale/2);
-  angle=-.42;
-  actions=[];
-  const step=n=>showDesign((i+n+designs.length)%designs.length);
-  const back=()=>openStudio(index);
-  page("studio",'<div class=studioTop>'+btn("‹ Studio",back)+'<strong>LUCKNOW • 3D COLLECTION</strong></div>'+
-    '<div class=studioTabs>'+collection.map((label,k)=>btn(label,()=>showDesign(designs.findIndex(n=>category(n)===k)),k===section?"current":"")).join("")+'</div>'+
-    '<div class=rosterList>'+designs.map((n,k)=>category(n)===section?btn(titleOf(n),()=>showDesign(k),k===i?"current":""):"").join("")+'</div>'+
-    '<div class=viewport><div class=spinKeys>'+btn("↶",()=>angle-=.6)+btn("Reset view",()=>angle=-.42)+btn("↷",()=>angle+=.6)+'</div></div>'+
-    '<div class=specs><small>'+collection[section]+' / '+(i+1)+' OF '+designs.length+'</small><h3>'+titleOf(name)+'</h3><div class=ability>Drag to rotate this procedural model.</div>'+btn("Return to studio",back,"gold")+'</div>'+
-    '<div class=slots>'+btn("‹ Previous",()=>step(-1))+btn("Next ›",()=>step(1))+'</div>');
-  ui.className="studio collection";
-  stageRect=ui.querySelector(".viewport");
-  ui.querySelectorAll(".current").forEach(el=>el.scrollIntoView({inline:"nearest",block:"nearest"}));
+  model.userData.focus = Math.max(0.35, (size.y * scale) / 2);
+  angle = -0.42;
+  actions = [];
+  const step = (n) => showDesign((i + n + designs.length) % designs.length);
+  const back = () => openStudio(index);
+  page(
+    "studio",
+    "<div class=studioTop>" +
+      btn("‹ Studio", back) +
+      "<strong>LUCKNOW • 3D COLLECTION</strong></div>" +
+      "<div class=studioTabs>" +
+      collection
+        .map((label, k) =>
+          btn(
+            label,
+            () => showDesign(designs.findIndex((n) => category(n) === k)),
+            k === section ? "current" : "",
+          ),
+        )
+        .join("") +
+      "</div>" +
+      "<div class=rosterList>" +
+      designs
+        .map((n, k) =>
+          category(n) === section
+            ? btn(titleOf(n), () => showDesign(k), k === i ? "current" : "")
+            : "",
+        )
+        .join("") +
+      "</div>" +
+      "<div class=viewport><div class=spinKeys>" +
+      btn("↶", () => (angle -= 0.6)) +
+      btn("Reset view", () => (angle = -0.42)) +
+      btn("↷", () => (angle += 0.6)) +
+      "</div></div>" +
+      "<div class=specs><small>" +
+      collection[section] +
+      " / " +
+      (i + 1) +
+      " OF " +
+      designs.length +
+      "</small><h3>" +
+      titleOf(name) +
+      "</h3><div class=ability>Drag to rotate this procedural model.</div>" +
+      btn("Return to studio", back, "gold") +
+      "</div>" +
+      "<div class=slots>" +
+      btn("‹ Previous", () => step(-1)) +
+      btn("Next ›", () => step(1)) +
+      "</div>",
+  );
+  ui.className = "studio collection";
+  stageRect = ui.querySelector(".viewport");
+  ui.querySelectorAll(".current").forEach((el) =>
+    el.scrollIntoView({ inline: "nearest", block: "nearest" }),
+  );
 }
 
 function openStudio(i) {
-  exhibit=false;
+  exhibit = false;
   index = i;
   tab = catalog[i].tab;
   anim = 0;
@@ -2448,7 +2821,8 @@ function renderStudio(rebuild) {
           : "",
       )
       .join("") +
-    btn("3D Collection",()=>showDesign(0),"archive") + "</div>" +
+    btn("3D Collection", () => showDesign(0), "archive") +
+    "</div>" +
     "<div class=rosterList>" +
     rows +
     "</div><div class=viewport><div class=spinKeys>" +
@@ -2533,7 +2907,7 @@ function drawStudio() {
   basePlate.scale.set(size, 1, size);
   model.rotation.y = angle;
   if (car) previewFleet.animate(t, anim ? 3 : 0, 1, 0, true);
-  else if(exhibit) target=model.userData.focus;
+  else if (exhibit) target = model.userData.focus;
   else pose(model, motions[anim].toLowerCase(), t);
   let length = car ? (moto ? 4.7 : 9.1) : 2.8;
   let distance =
@@ -2620,17 +2994,11 @@ function settings(back) {
   panel(
     "settings",
     "Settings",
-    ["sound", "quality", "steady", "calm", "high"]
+    ["sound", "quality", "steady", "calm"]
       .map((k, i) =>
         btn(
           "<span class=between>" +
-            [
-              "Sound",
-              "High graphics",
-              "Reduced motion",
-              "Disable flashes",
-              "Overhead camera",
-            ][i] +
+            ["Sound", "High graphics", "Reduced motion", "Disable flashes"][i] +
             "<b>" +
             (cfg[k] ? "ON" : "OFF") +
             "</b></span>",
@@ -2650,7 +3018,7 @@ function controls(back) {
   panel(
     "controls",
     "Controls",
-    `<p>Steer <b>A / D · ← / → · Drag</b></p><p>Siren / Nitro <b>Space / Shift</b></p><p>Camera · Pause <b>C · Esc</b></p><p>Punch · Kick <b>J · K</b></p><p>Arcade kick / punch / nitro <b>Q / E / N</b></p>Pass close to recharge the siren. Hit orange ramps down the centre for a distance bonus. Avoid potholes and roadworks. On a bike, strike when a rival is alongside you.` +
+    `<p>Steer / accelerate / brake <b>← → / ↑ / ↓</b></p><p>Jump · Nitro <b>Space · Hold left Shift</b></p><p>Kick left / right · Punch · Horn <b>A / D · W · S</b></p><p>Camera · Pause <b>C · Esc</b></p>Auto acceleration is on. Chain drifts, jumps on ramps and close passes for up to 5× points.` +
       btn("Back", back, "gold"),
   );
 }
@@ -2736,13 +3104,11 @@ function brief() {
       zones[city] +
       " / 2,500 M / 60 SEC</small><p>" +
       (bike
-        ? "Knock out " +
-          (3 + city) +
-          " purple riders and finish in time. Use J to punch and K to kick. You have three nitro bursts."
+        ? "Knock out " + (3 + city) + " purple riders and finish in time."
         : arcade
-          ? "Rescue the patient. Q kicks and E punches nearby purple riders. Press N for one of three nitro bursts."
+          ? "Rescue the patient. Strike from the side door to clear riders."
           : "Reach the hospital before time or stability runs out. A collision costs 2 seconds. Pass close for siren energy.") +
-      "</p>Steer with A / D, arrows or drag. Shift or Space boosts speed. In the ambulance, Siren-Nitro blasts traffic and barricades aside." +
+      "</p>Auto acceleration on · Arrows to drive · Space to jump · Hold left Shift for nitro · A/D kick · W punch · S horn · C camera · Esc pause" +
       btn("Drive " + icon("go"), start, "gold") +
       btn("Customise & upgrade", garage) +
       btn("Back", home),
@@ -2764,6 +3130,8 @@ let next,
   row,
   skip = 0;
 function start() {
+  drift = chain = comboTime = ringIndex = 0;
+  heldBoost = false;
   last = performance.now();
   if (!ctx && window.AudioContext) {
     ctx = new AudioContext();
@@ -2806,7 +3174,7 @@ function start() {
   camSide = 0;
   sparks = cam = 0;
   jet = clocked = 0;
-  nitro = 3;
+
   ready = true;
   power = bike ? 3 : 100;
   hud();
@@ -2851,8 +3219,8 @@ function toast(msg) {
   until = t + 1;
 }
 function surge() {
-  if (state !== "play" || boost > 0 || power < (bike ? 1 : 100)) return;
-  power -= bike ? 1 : 100;
+  if (state !== "play" || boost > 0 || power < (bike ? 1 : 10)) return;
+  power -= bike ? 1 : 6;
   boost = bike
     ? 2.7
     : 2.7 + (drive() === 1 ? 0.8 : 0) + (stats()[5] - 6) * 0.12;
@@ -2860,13 +3228,14 @@ function surge() {
   else shock();
 }
 let kind;
-function strike(k) {
+function strike(k, direction) {
   if (cool > 0 || state !== "play") return;
   kind = k;
   let rival = traffic
     .filter((o) => o.k === "rider" && !o.done)
     .sort((a, b) => Math.abs(a.pos - d) - Math.abs(b.pos - d))[0];
-  side = rival && rival.x < x ? -1 : 1;
+  side = direction ?? (rival && rival.x < x ? -1 : 1);
+  if (k === 2) buzz(18);
   attack = 0.34;
   cool = bike
     ? k === 1
@@ -2886,7 +3255,8 @@ function rows() {
   while (next < d + 156) {
     let lane = ((row * 3 + Math.floor(row / 3) + city) % 4) * 4 - 6,
       k =
-        (bike || arcade) && row % 2 === 0
+        ((bike || arcade) && row % 2 === 0) ||
+        (row % 11 === 5 && Math.floor(row / 11) % 2 === 1)
           ? "rider"
           : [
               "auto",
@@ -2896,9 +3266,9 @@ function rows() {
               "ramp",
               "scooter",
               "barrier",
-              "car",
-              "auto",
-              "bus",
+              "cow",
+              "rickshaw",
+              "breaker",
               "car",
             ][row % 11];
     spawn(
@@ -2907,13 +3277,16 @@ function rows() {
       k,
       k === "rider"
         ? 25
-        : ["hole", "ramp", "barrier"].includes(k) || row % 11 === 7
+        : ["hole", "ramp", "barrier", "cow", "breaker"].includes(k) ||
+            row % 11 === 7
           ? 0
           : 11 + (row % 6),
     );
     if (row % 3 !== 0 || row % 5 === 2)
       spawn(lane > 0 ? lane - 8 : lane + 8, next + 3, "auto", 13);
     if (row % 6 === 3 && !bike) spawn(-lane, next + 14, "puddle", 0);
+    if (row % 4 === 1)
+      spawn(-lane, next + 17, row % 8 === 1 ? "kit" : "can", 0);
     next += 34 - city;
     row++;
   }
@@ -2943,15 +3316,41 @@ function tick(dt) {
     ready = true;
   }
   remain -= dt;
+  comboTime -= dt;
+  if (down("ShiftLeft") && !down("ArrowDown")) {
+    if (!heldBoost && boost <= 0 && power >= (bike ? 1 : 10)) {
+      surge();
+      heldBoost = true;
+      soundFX(60, 245, 0.75, 0, "sawtooth");
+    }
+    if (heldBoost && boost > 0 && !bike) {
+      power = Math.max(
+        0,
+        power -
+          (dt * 94) /
+            (2.7 + (drive() === 1 ? 0.8 : 0) + (stats()[5] - 6) * 0.12),
+      );
+      if (!power) boost = 0;
+    }
+  } else if (heldBoost) {
+    boost = 0;
+    heldBoost = false;
+  }
   boost -= dt;
   slow -= dt;
   cool -= dt;
   attack -= dt;
-  let dir =
-    (keys.KeyD || keys.ArrowRight ? 1 : 0) -
-    (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  if (drag) dir = T.MathUtils.clamp((drag.goal - x) * 2, -1, 1);
+  let dir = (down("ArrowRight") ? 1 : 0) - (down("ArrowLeft") ? 1 : 0);
+  if (drag && !dir) dir = T.MathUtils.clamp((drag.goal - x) * 2, -1, 1);
   roll += (dir - roll) * Math.min(1, dt * (drive() === 3 ? 17 : 9));
+  if (!small()) dir = roll;
+  if (v > 30 && Math.abs(roll) > 0.63 && Math.abs(x) < 7 && jump === 0) {
+    drift += dt;
+    if (drift > 0.46) {
+      award(200, "BHAUKAAL DRIFT", 16);
+      drift = -0.45;
+    }
+  } else drift = 0;
   if (small()) {
     steering += (dir - steering) * Math.min(1, dt * 15);
     dir = steering;
@@ -2971,7 +3370,7 @@ function tick(dt) {
     7.1,
   );
   v +=
-    ((loadTime > 0
+    ((loadTime > 0 || down("ArrowDown")
       ? 0
       : slow > 0
         ? 19
@@ -2986,25 +3385,40 @@ function tick(dt) {
               cfg.boost * 3
             : bike
               ? 44
-              : 44 + (stats()[0] - 6) * 1.35) -
+              : 44 + (stats()[0] - 6) * 1.35) +
+      (down("ArrowUp") && !down("ArrowDown") && slow <= 0 && loadTime <= 0
+        ? 8
+        : 0) -
       v) *
     dt *
     (bike ? 4 : 4 + (stats()[1] - 6) * 0.46 + (drive() === 2 ? 1.8 : 0));
   let extra = Math.min(skip, dt * 42);
   skip -= extra;
   d += dt * v + extra;
-  if (!bike) power = Math.min(100, power + dt * (7 + cfg.boost));
+  if (!bike && boost <= 0) power = Math.min(100, power + dt * (7 + cfg.boost));
   bounce *= Math.exp(-dt * 6);
   if (jump > 0 || vy > 0) {
     vy -= 26 * dt;
     jump += vy * dt;
     if (jump <= 0) {
       jump = vy = 0;
+      buzz(20);
+      soundFX(125, 35, 0.21);
       bounce = -0.18;
       if (Math.abs(roll) > 0.62 && !bike) {
         injury(van() === 24 ? 1 : 8 - cfg.suspension * 2);
         toast("ROUGH LANDING");
       } else toast("CLEAN LANDING");
+    }
+  }
+  const ring =
+    city === 2 ? 49 + 100 * ringIndex : city ? Infinity : [49, 1310][ringIndex];
+  if (d >= ring) {
+    ringIndex++;
+    if (Math.abs(x) < 3.1) {
+      jet = 1.8;
+      award(250, "RUMI BOOST", 35);
+      soundFX(90, 450, 0.6);
     }
   }
   rows();
@@ -3042,33 +3456,55 @@ function tick(dt) {
       if (a >= 1) o.p.visible = false;
     }
     if (o.done) continue;
+    if (o.k === "kit" || o.k === "can") {
+      o.p.position.y = 0.2 + 0.17 * Math.sin(5 * t);
+      if (Math.abs(dz) < 2 && dx < 1.8 && jump < 1.8) {
+        o.done = true;
+        o.p.visible = false;
+        if (o.k === "kit") {
+          health = Math.min(cap(), health + 18);
+          remain += 3;
+          toast("MEDKIT +3 SEC");
+        } else {
+          power = bike ? Math.min(3, power + 1) : Math.min(100, power + 42);
+          toast("NITRO +");
+        }
+      }
+      continue;
+    }
     if (
       o.k === "rider" &&
       attack > 0 &&
+      (kind === 1 || (o.x - x) * side >= 0) &&
       Math.abs(dz) < (kind === 1 ? 4 : 3) &&
       dx < (kind === 1 ? 2.3 : 3.6) + (!bike && member() === 9 ? 1.7 : 0)
     ) {
       ko++;
       let prize = kind === 1 && member() === 14 && !bike ? 600 : 300;
-      score += prize;
+      award(prize, kind === 1 ? "PUNCH!" : "KICK!", 30);
       o.done = true;
       side = o.x < x ? -1 : 1;
       o.p.rotation.z = -side * 0.94;
       o.target = side * (prize === 600 ? 14 : 8);
-      if (prize === 600) {
-        o.blast = 0.75;
-        o.direction = side;
-      }
-      toast("+" + prize + (kind === 1 ? " PUNCH!" : " KICK!"));
+      o.blast = 0.75;
+      o.direction = side;
+      soundFX(154, 38, 0.24);
       continue;
     }
-    if (!bike && o.k==="barrier" && attack>0 && dz>0 &&
-        dz < (member()===9 ? 8 : 6) && edge < (kind===2 ? 1.6 : .8)) {
-      o.done=true;
-      o.blast=.75;
-      o.direction=side=o.x<x?-1:1;
-      score+=member()===11 ? 300 : 100;
-      toast("BARRIER CLEARED");
+    if (
+      !bike &&
+      o.k === "barrier" &&
+      (kind === 1 || (o.x - x) * side >= 0) &&
+      attack > 0 &&
+      dz > 0 &&
+      dz < (member() === 9 ? 8 : 6) &&
+      edge < (kind === 2 ? 1.6 : 0.8)
+    ) {
+      o.done = true;
+      o.blast = 0.75;
+      o.direction = side = o.x === x ? side : o.x < x ? -1 : 1;
+      award(member() === 11 ? 300 : 100, "BARRIER BREAK", 20);
+      sparks = 0.52;
       continue;
     }
     if (jump > 0.65 && dz < 0) {
@@ -3076,10 +3512,9 @@ function tick(dt) {
       continue;
     }
     if (o.k === "ramp" && Math.abs(dz) < 2 && dx < 1.65 && jump === 0) {
-      vy = 10;
+      leap(true);
       skip = van() === 24 && !bike ? 46 : 32;
-      score += 150;
-      toast("SHORTCUT +" + skip + " M");
+      award(150, "STUNT", 25);
       o.done = true;
       continue;
     }
@@ -3098,6 +3533,19 @@ function tick(dt) {
       jump < 0.65
     ) {
       o.done = true;
+      if (o.k === "breaker") {
+        slow = 0.55;
+        bounce = 0.28;
+        toast("SPEED BREAKER");
+        continue;
+      }
+      if (o.k === "cow") {
+        slow = 1.2;
+        v = 2;
+        horn();
+        toast("COW CROSSING");
+        continue;
+      }
       if (o.k === "puddle") {
         if (van() !== 23) {
           slow = 0.65;
@@ -3118,6 +3566,8 @@ function tick(dt) {
         continue;
       }
       hits++;
+      buzz(55);
+      comboTime = 0;
       remain -= 2;
       slow = 1.13;
       v = 13;
@@ -3129,9 +3579,7 @@ function tick(dt) {
       o.done = true;
       if (edge >= 0 && edge < 1 && o.speed) {
         miss++;
-        score += 100;
-        if (!bike) power = Math.min(100, power + 22);
-        toast("NEAR MISS  +100");
+        award(100, "NEAR MISS", 22);
       }
     }
   }
@@ -3185,6 +3633,8 @@ onkeydown = (e) => {
     if (e.code === "ArrowRight") angle += 0.52;
     return;
   }
+  if (state === "play" && (e.code === "Space" || e.code.startsWith("Arrow")))
+    e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === "Escape") {
@@ -3193,21 +3643,8 @@ onkeydown = (e) => {
     return;
   }
   if (state !== "play") return;
-  if (["Space", "ShiftLeft", "ShiftRight"].includes(e.code)) {
-    e.preventDefault();
-    surge();
-  }
-  if (e.code === "KeyC") {
-    cfg.high = !cfg.high;
-    save();
-  }
-  if (!bike) {
-    if (e.code === "KeyQ") strike(2);
-    if (e.code === "KeyE") strike(1);
-    if (e.code === "KeyN") nitrous();
-  }
-  if (bike && e.code === "KeyJ") strike(1);
-  if (bike && e.code === "KeyK") strike(2);
+
+  action(e.code);
 };
 onkeyup = (e) => (keys[e.code] = false);
 onblur = () => {
@@ -3226,7 +3663,8 @@ onpointermove = (e) => {
 onpointerup = onpointercancel = (e) => {
   if (drag?.id === e.pointerId) drag = null;
 };
-let last = performance.now(),
+let lastShadow = -Infinity,
+  last = performance.now(),
   cam = 0;
 function loop(now) {
   requestAnimationFrame(loop);
@@ -3292,7 +3730,7 @@ function loop(now) {
     }
   }
   camSide +=
-    ((arcade && !bike && !cfg.high ? side * 2.5 : 0) - camSide) *
+    ((cameraMode === 0 ? (mobile ? 0.84 : 4.3) : 0) - camSide) *
     Math.min(1, dt * 6);
   if (state === "victory") {
     C.position.set(x + 3, 4.2, -d + 11);
@@ -3309,19 +3747,20 @@ function loop(now) {
     C.lookAt(off, mobile ? (studio ? (bike ? -1.2 : -2.3) : 1.48) : 1.77, 0);
   } else if (["play", "result", "pause"].includes(state)) {
     cam += (x - cam) * Math.min(1, dt * 9);
-    let y = cfg.calm ? 0 : jump * 0.38;
+    let y = cfg.steady ? 0 : jump * 0.38;
     C.position.set(
       cam +
         camSide -
-        slope(d) * (cfg.high ? 11 : mobile ? 14 : 10.7) +
-        (mobile || cfg.high ? 0 : 1.65),
-      (cfg.high ? 22 : bike ? 4.5 : 4.86) + y,
-      -d + (cfg.high ? 11 : mobile ? 14 : 10.7),
+        slope(d) * (cameraMode === 2 ? 2 : mobile ? 17 : 10.7) +
+        0,
+      (cameraMode === 2 ? 22 : bike ? 4.5 : 4.86) + y,
+      -d + (cameraMode === 2 ? 2 : mobile ? 17 : 10.7),
     );
     C.lookAt(
-      cam * 0.79 + pathX(d + 13) - pathX(d),
-      2.17 + y,
-      -d - (cfg.high ? 10 : 9),
+      cam * (mobile ? 1 : 0.79) +
+        (mobile ? slope(d) * 9 : pathX(d + 13) - pathX(d)),
+      (mobile ? 1.42 : 2.17) + y,
+      -d - (cameraMode === 2 ? 3 : 9),
     );
   }
   particles(run, dt);
@@ -3334,6 +3773,12 @@ function loop(now) {
       for (let a of part.children)
         if (a.userData.role !== undefined)
           a.visible = dz - a.position.z < (cfg.quality ? 50 : 25);
+  }
+  // Refresh the moving sun shadow at 30 Hz while retaining full-rate motion.
+  R.shadowMap.autoUpdate = false;
+  if (!run || now - lastShadow >= 32) {
+    R.shadowMap.needsUpdate = true;
+    lastShadow = now;
   }
   R.render(S, C);
 }
