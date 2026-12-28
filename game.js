@@ -1,12 +1,61 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-const ui = document.querySelector("#ui"),
-  R = new T.WebGLRenderer({ antialias: true }),
-  S = new T.Scene(),
+import { loadCfg, saveCfg } from "./src/storage.js";
+import { loadGLB, getLoadedCount } from "./src/glbLoader.js";
+import {
+  COLLIDER_HEIGHT,
+  sweptOverlap,
+  computePlayerHitbox,
+} from "./src/collision.js";
+const ui = document.querySelector("#ui");
+function showFatalError(title, message) {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#071329f5;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center";
+  el.innerHTML = `<div style="max-width:420px;background:#0d1e38;border:1px solid #ffffff35;border-radius:16px;padding:24px"><h2 style="margin:0 0 10px;color:#ffd23b">${title}</h2><p style="margin:0 0 18px;line-height:1.5;color:#d6e2f2">${message}</p><button onclick="location.reload()" style="background:#ffd23b;color:#10192e;border:0;border-radius:8px;padding:12px 22px;font-weight:700;cursor:pointer">Reload Game</button></div>`;
+  document.body.appendChild(el);
+}
+let R;
+try {
+  R = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  R.toneMapping = T.ACESFilmicToneMapping;
+  R.toneMappingExposure = 1.08;
+  R.outputColorSpace = T.SRGBColorSpace;
+} catch (err) {
+  showFatalError(
+    "Graphics Unavailable",
+    "WebGL could not be initialized on this device or browser. Please enable hardware acceleration or try a modern browser.",
+  );
+  throw err;
+}
+const S = new T.Scene(),
   C = new T.PerspectiveCamera(50, 1, 0.1, 220);
 
 document.body.prepend(R.domElement);
+let contextLost = false;
+let contextBanner = null;
+R.domElement.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  contextLost = true;
+  if (typeof clearInputs === "function") clearInputs();
+  if (!contextBanner) {
+    contextBanner = document.createElement("div");
+    contextBanner.style.cssText =
+      "position:fixed;inset:0;z-index:9998;display:grid;place-items:center;background:#071329e8;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:20px";
+    contextBanner.innerHTML =
+      '<div style="max-width:360px;background:#0d1e38;border:1px solid #ffd23b88;border-radius:14px;padding:20px"><h3 style="margin:0 0 8px;color:#ffd23b">Graphics Context Lost</h3><p style="margin:0 0 14px;color:#d6e2f2">Waiting for your device GPU to recover…</p><button onclick="location.reload()" style="background:#ffd23b;color:#10192e;border:0;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer">Reload</button></div>';
+    document.body.appendChild(contextBanner);
+  }
+});
+R.domElement.addEventListener("webglcontextrestored", () => {
+  contextLost = false;
+  if (contextBanner) {
+    contextBanner.remove();
+    contextBanner = null;
+  }
+  if (typeof resize === "function") resize();
+});
 const cities = ["Lucknow", "Mumbai", "Delhi", "Kanpur"],
   zones = ["Hazratganj", "Marine Drive", "Rajpath", "Naveen Market"],
   local = ["लखनऊ", "मुंबई", "दिल्ली", "कानपुर"],
@@ -19,28 +68,9 @@ const cities = ["Lucknow", "Mumbai", "Delhi", "Kanpur"],
   grey = 0x515765,
   black = 0x151923,
   pi = Math.PI;
-let cfg = {
-  open: 0,
-  cash: 0,
-  decal: 0,
-  medic: 0,
-  paint: 0,
-  stripe: 0,
-  lights: 0,
-  suit: 0,
-  helmet: 0,
-  handling: 0,
-  suspension: 0,
-  boost: 0,
-  sound: true,
-  quality: true,
-  steady: false,
-  calm: false,
-  high: false,
-  ...JSON.parse(localStorage.sirenRush1 || "{}"),
-};
+let cfg = loadCfg();
 function save() {
-  localStorage.sirenRush1 = JSON.stringify(cfg);
+  saveCfg(cfg);
 }
 let city = 0,
   bike = false,
@@ -1583,6 +1613,17 @@ function controlsPad() {
     ">" +
     label +
     "</button>";
+  if (cfg.simpleControls) {
+    return (
+      '<div class="pad simplePad leftPad">' +
+      pad("ArrowLeft", "◀", true) +
+      pad("ArrowRight", "▶", true) +
+      '</div><div class="pad simplePad rightPad">' +
+      pad("Space", "Jump") +
+      pad("ShiftLeft", "Nitro", true) +
+      "</div>"
+    );
+  }
   return (
     '<div class="pad leftPad">' +
     pad("ArrowLeft", "◀", true) +
@@ -1643,6 +1684,22 @@ function drawHUD() {
   q("#boostBtn").textContent = bike
     ? "NITRO ×" + power
     : "SIREN NITRO  " + Math.floor(power) + "%";
+  let tutEl = q(".tutBanner");
+  if (tutEl) {
+    if (!cfg.tutorialDone && !bike) {
+      if (clocked < 4.5)
+        tutEl.textContent = "Steer ◀ ▶ to dodge traffic & protect patient stability";
+      else if (clocked < 9)
+        tutEl.textContent = "Tap JUMP over potholes, speed breakers & barriers";
+      else if (clocked < 13.5)
+        tutEl.textContent = "Hold NITRO for a siren burst to clear the lane";
+      else {
+        tutEl.textContent = "";
+        cfg.tutorialDone = true;
+        save();
+      }
+    } else tutEl.textContent = "";
+  }
   ui.classList.toggle("boosting", boost > 0 && !cfg.steady);
   let c = q("canvas").getContext("2d");
   c.fillStyle = "#182534";
@@ -1671,7 +1728,7 @@ function instruments() {
   return `<div class=game><aside>${btn(icon("pause"), pause)} ${btn("C", cameraNext)}<div id=points></div>${bike ? "" : "<div class=teamTag>" + catalog[drive()].name + "<br>" + catalog[member()].name + "</div>"}</aside>
 <header>${city ? cities[city] + " → HOSPITAL" : "HAZRATGANJ <b>➜</b> RUMI DARWAZA <b>➜</b> KGMU"}<div class=track><div id=progress></div></div><small id=dist></small></header>
 <article><div id=time></div><canvas width=200 height=160></canvas></article>
-<div class=toast></div><div class=meters><div id=boostBtn></div><div class=track><div id=fuel></div></div><span id=hp></span><div class=track><div id=bar></div></div></div>
+<div class=toast></div><div class=tutBanner></div><div class=meters><div id=boostBtn></div><div class=track><div id=fuel></div></div><span id=hp></span><div class=track><div id=bar></div></div></div>
 <div id=pts><span id=speed></span><small> km/h</small></div>
 ${controlsPad()}<div class=fight> A / D · KICK &nbsp; W · PUNCH &nbsp; S · HORN &nbsp; SPACE · JUMP &nbsp; SHIFT · NITRO</div></div>`;
 }
@@ -1914,6 +1971,14 @@ function gate(p, z) {
   let g = group(p, 0, 0, z),
     sand = city === 2 ? 0xd6a26b : 0xe59460,
     cream = 0xffdc9d;
+  if (city === 0 && typeof location !== "undefined" && location.protocol !== "file:") {
+    loadGLB("03_Environment/ENV_Landmark_RumiDarwaza.glb").then((model) => {
+      if (!model || !g.parent) return;
+      normalizeGLB(model, null, 31);
+      g.children.forEach((c) => (c.visible = false));
+      g.add(model);
+    });
+  }
   for (let s of [-1, 1]) {
     box(g, sand, s * 11, 6, 0, 5.5, 12, 4);
     for (let j of [8.7, 12.9]) {
@@ -2342,6 +2407,27 @@ function dispose(p) {
   });
   p.removeFromParent();
 }
+const VEHICLE_GLB = {
+  20: "02_Vehicles/VEH_Ambulance_Core.glb",
+  21: "02_Vehicles/VEH_Ambulance_ICU.glb",
+  22: "02_Vehicles/VEH_Ambulance_TraumaRig.glb",
+  23: "02_Vehicles/VEH_Ambulance_Rescue.glb",
+  24: "02_Vehicles/VEH_Ambulance_Offroad4x4.glb",
+  25: "02_Vehicles/VEH_Ambulance_Electric.glb",
+  26: "02_Vehicles/VEH_Ambulance_Bike.glb",
+};
+function normalizeGLB(root, targetLen, targetWidth) {
+  root.updateMatrixWorld(true);
+  const b = new T.Box3().setFromObject(root);
+  const size = b.getSize(new T.Vector3());
+  const center = b.getCenter(new T.Vector3());
+  const s = targetWidth
+    ? targetWidth / Math.max(0.01, size.x)
+    : targetLen / Math.max(0.01, size.z);
+  root.scale.setScalar(s);
+  root.position.set(-center.x * s, -b.min.y * s, -center.z * s);
+  return root;
+}
 function player() {
   if (hero) dispose(hero);
   hero = group(S);
@@ -2352,12 +2438,26 @@ function player() {
   doors = [];
   crew = [];
   jets = [];
+  const targetHero = hero;
   if (bike) {
     live = null;
     motor(hero, true);
   } else {
     live = fleet(van());
     hero.add(live.p);
+  }
+  const glbPath = VEHICLE_GLB[bike ? 26 : van()];
+  if (glbPath && typeof location !== "undefined" && location.protocol !== "file:") {
+    loadGLB(glbPath).then((model) => {
+      if (!model || hero !== targetHero) return;
+      const wrap = new T.Group();
+      wrap.name = "glbHero";
+      normalizeGLB(model, bike ? 2.2 : 5.0);
+      wrap.rotation.y = pi;
+      wrap.add(model);
+      targetHero.children.forEach((c) => (c.visible = false));
+      targetHero.add(wrap);
+    });
   }
 }
 function world() {
@@ -3114,7 +3214,14 @@ function brief() {
       btn("Back", home),
   );
 }
+function clearInputs() {
+  keys = {};
+  if (typeof held !== "undefined" && held.clear) held.clear();
+  drag = null;
+  heldBoost = false;
+}
 function pause() {
+  clearInputs();
   actions = [];
   panel(
     "pause",
@@ -3122,6 +3229,17 @@ function pause() {
     btn("Resume", hud, "gold") +
       btn("Restart", start) +
       btn("Settings", () => settings(pause)) +
+      btn("Touch: " + (cfg.simpleControls ? "Simple" : "Full"), () => {
+        cfg.simpleControls = !cfg.simpleControls;
+        save();
+        pause();
+      }) +
+      btn("Perf Debug: " + (cfg.debugHud ? "On" : "Off"), () => {
+        cfg.debugHud = !cfg.debugHud;
+        save();
+        updateDebugPanel(0);
+        pause();
+      }) +
       btn("Controls", () => controls(pause)) +
       btn("Main menu", home),
   );
@@ -3191,7 +3309,9 @@ function hud() {
 }
 function finish(win) {
   let reward = Math.floor(score / 100) + (win ? 150 : 0),
-    unlock = win && !bike && city === cfg.open && city < 3;
+    unlock = win && !bike && city === cfg.open && city < 3,
+    stars = win ? 1 + (remain >= 15 ? 1 : 0) + (hits === 0 ? 1 : 0) : 0,
+    starBar = "★".repeat(stars) + "☆".repeat(3 - stars);
   if (unlock) cfg.open++;
   cfg.cash += reward;
   save();
@@ -3207,7 +3327,7 @@ function finish(win) {
         : remain <= 0
           ? "Time expired"
           : "Target missed",
-    `<small class=yellow>${cities[city]} · ${Math.floor(d)} M</small><p>Drive time <b>${clocked.toFixed(1)} s</b></p><p>Time left <b>${remain.toFixed(1)} s</b></p><p>Near misses <b>${miss}</b></p><p>Collisions <b>${hits}</b></p><p>${bike ? "Knockouts" : "Stability"} <b>${bike ? ko : Math.ceil((health * 100) / cap()) + "%"}</b></p><p>Score <b>${score}</b></p><p>Reward <b>+ ◈ ${reward}</b></p>${unlock ? cities[cfg.open] + " unlocked!" : ""}` +
+    `<div style="text-align:center;font-size:28px;color:#ffd23b;letter-spacing:4px;margin-bottom:6px">${starBar}</div><small class=yellow>${cities[city]} · ${Math.floor(d)} M</small><p>Drive time <b>${clocked.toFixed(1)} s</b></p><p>Time left <b>${remain.toFixed(1)} s</b></p><p>Near misses <b>${miss}</b></p><p>Collisions <b>${hits}</b></p><p>${bike ? "Knockouts" : "Stability"} <b>${bike ? ko : Math.ceil((health * 100) / cap()) + "%"}</b></p><p>Score <b>${score}</b></p><p>Reward <b>+ ◈ ${reward}</b></p>${unlock ? cities[cfg.open] + " unlocked!" : ""}` +
       btn("Restart", start, "gold") +
       btn("Main menu", home),
   );
@@ -3394,6 +3514,7 @@ function tick(dt) {
     (bike ? 4 : 4 + (stats()[1] - 6) * 0.46 + (drive() === 2 ? 1.8 : 0));
   let extra = Math.min(skip, dt * 42);
   skip -= extra;
+  let prevD = d;
   d += dt * v + extra;
   if (!bike && boost <= 0) power = Math.min(100, power + dt * (7 + cfg.boost));
   bounce *= Math.exp(-dt * 6);
@@ -3421,29 +3542,30 @@ function tick(dt) {
       soundFX(90, 450, 0.6);
     }
   }
+function playerHitbox() {
+  return computePlayerHitbox({
+    isBike: bike,
+    isSmall: small(),
+    vanId: van(),
+    driverId: drive(),
+  });
+}
   rows();
+  const hb = playerHitbox();
   for (let o of traffic) {
+    let prevPos = o.pos;
     o.pos += dt * o.speed;
-    let dz = o.pos - d,
-      dx = Math.abs(x - o.x),
-      edge =
-        dx -
-        o.w -
-        (bike
-          ? 0.48
-          : (small()
-              ? 0.49
-              : van() === 25
-                ? 0.91
-                : van() === 21
-                  ? 1.32
-                  : 1.21) - (drive() === 4 ? 0.2 : 0));
+    let prevDz = prevPos - prevD;
+    let dz = o.pos - d;
     if (!o.done && o.k === "rider" && dz < 55 && dz > 5)
       o.target = T.MathUtils.clamp(x + (x > 0 ? -2.1 : 2.1), -7, 7);
     if (boost > 0 && !bike && o.speed && dz < 55 && dz > 1)
       o.target = o.x > x ? 7.3 : -7.3;
     let rate = member() === 7 ? 12 : 6;
     o.x += T.MathUtils.clamp(o.target - o.x, -dt * rate, dt * rate);
+    // Compute lateral distance & edge AFTER traffic completes movement
+    let dx = Math.abs(x - o.x),
+      edge = dx - o.w - hb.halfW;
     o.p.position.set(o.x + pathX(o.pos), 0, -o.pos);
     o.p.rotation.y = -Math.atan(slope(o.pos));
     if (o.blast > 0) {
@@ -3507,7 +3629,8 @@ function tick(dt) {
       sparks = 0.52;
       continue;
     }
-    if (jump > 0.65 && dz < 0) {
+    const clearance = COLLIDER_HEIGHT[o.k] ?? 0.65;
+    if (jump > clearance && dz < 0) {
       o.done = true;
       continue;
     }
@@ -3526,12 +3649,7 @@ function tick(dt) {
       toast("GATE OPEN");
       continue;
     }
-    if (
-      Math.abs(dz) <
-        o.l + (bike || small() ? 1.25 : van() === 25 ? 1.85 : 2.36) &&
-      edge < 0 &&
-      jump < 0.65
-    ) {
+    if (sweptOverlap(prevDz, dz, o.l + hb.halfL) && edge < 0 && jump < (COLLIDER_HEIGHT[o.k] ?? 0.65)) {
       o.done = true;
       if (o.k === "breaker") {
         slow = 0.55;
@@ -3613,6 +3731,9 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.normalBias = 0.035;
 R.shadowMap.type = T.PCFShadowMap;
 S.add(new T.HemisphereLight(0xffe4d8, 0xb2a1a7, 2.03));
+const sirenGlow = new T.PointLight(0xff2d44, 0, 18, 2);
+sirenGlow.position.set(0, 2.4, 0);
+S.add(sirenGlow);
 function resize() {
   R.setPixelRatio(
     cfg.quality
@@ -3633,6 +3754,13 @@ onkeydown = (e) => {
     if (e.code === "ArrowRight") angle += 0.52;
     return;
   }
+  if (e.code === "F3") {
+    e.preventDefault();
+    cfg.debugHud = !cfg.debugHud;
+    save();
+    updateDebugPanel(0);
+    return;
+  }
   if (state === "play" && (e.code === "Space" || e.code.startsWith("Arrow")))
     e.preventDefault();
   if (e.repeat) return;
@@ -3648,8 +3776,19 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => (keys[e.code] = false);
 onblur = () => {
+  clearInputs();
   if (state === "play") pause();
 };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearInputs();
+    if (state === "play") pause();
+  }
+});
+window.addEventListener("orientationchange", () => {
+  clearInputs();
+  setTimeout(resize, 120);
+});
 onpointerdown = (e) => {
   if (!e.target.closest("button,section"))
     drag = { id: e.pointerId, a: e.clientX, x, angle, goal: x };
@@ -3663,23 +3802,84 @@ onpointermove = (e) => {
 onpointerup = onpointercancel = (e) => {
   if (drag?.id === e.pointerId) drag = null;
 };
+const FIXED_DT = 1 / 60;
 let lastShadow = -Infinity,
   last = performance.now(),
-  cam = 0;
+  cam = 0,
+  simAccum = 0,
+  hudAccum = 0,
+  fpsEma = 60,
+  lowFpsTime = 0,
+  adaptiveTier = 0,
+  debugEl = null,
+  debugAccum = 0;
+
+function updateDebugPanel(dt) {
+  if (!cfg.debugHud) {
+    if (debugEl) {
+      debugEl.remove();
+      debugEl = null;
+    }
+    return;
+  }
+  if (!debugEl) {
+    debugEl = document.createElement("div");
+    debugEl.id = "perfDebug";
+    debugEl.style.cssText =
+      "position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:5000;background:#071329d9;border:1px solid #60eaff66;color:#92efff;font:12px/1.35 monospace;padding:4px 10px;border-radius:6px;pointer-events:none;white-space:nowrap";
+    document.body.appendChild(debugEl);
+  }
+  debugAccum += dt;
+  if (debugAccum >= 0.25 || dt === 0) {
+    debugAccum = 0;
+    const info = R.info;
+    debugEl.textContent = `FPS: ${Math.round(fpsEma)} | Calls: ${info.render.calls} | Tris: ${info.render.triangles} | Geo: ${info.memory.geometries} | Tex: ${info.memory.textures} | Q: ${cfg.quality ? (adaptiveTier ? "AUTO" : "HIGH") : "LOW"}`;
+  }
+}
+
 function loop(now) {
   requestAnimationFrame(loop);
-  let dt = Math.min(1, (now - last) / 1000);
+  if (contextLost) {
+    last = now;
+    return;
+  }
+  let rawDt = (now - last) / 1000;
+  let dt = Math.min(0.1, Math.max(0.0001, rawDt));
   last = now;
   t += dt;
+  // Smooth FPS estimate & adaptive quality scaling for mobile/low-end GPUs
+  fpsEma = fpsEma * 0.92 + (1 / Math.max(0.001, rawDt)) * 0.08;
+  if (state === "play" && cfg.quality) {
+    if (fpsEma < 26) {
+      lowFpsTime += dt;
+      if (lowFpsTime > 2.5 && adaptiveTier < 2) {
+        adaptiveTier++;
+        lowFpsTime = 0;
+        R.setPixelRatio(adaptiveTier === 1 ? 0.9 : 0.72);
+        if (adaptiveTier >= 2) R.shadowMap.enabled = false;
+      }
+    } else {
+      lowFpsTime = Math.max(0, lowFpsTime - dt * 0.5);
+    }
+  }
   if (state === "studio") {
     drawStudio();
+    updateDebugPanel(dt);
     return;
   }
   if (state === "play") {
-    for (let left = dt; left > 0 && state === "play"; left -= 0.016)
-      tick(Math.min(left, 0.016));
+    simAccum = Math.min(simAccum + dt, 0.12);
+    while (simAccum >= FIXED_DT && state === "play") {
+      tick(FIXED_DT);
+      simAccum -= FIXED_DT;
+    }
+    hudAccum += dt;
+    if (hudAccum >= 0.066) {
+      hudAccum = 0;
+      drawHUD();
+    }
   }
-  if (state === "play") drawHUD();
+  updateDebugPanel(dt);
   if (state === "victory" && t >= finishAt) finish(true);
   let mobile = C.aspect < 0.8,
     studio = state === "garage",
@@ -3693,6 +3893,18 @@ function loop(now) {
           : [red, blue, yellow][cfg.lights]
         : 0x303448,
     );
+  // Dynamic emergency siren glow cast onto nearby traffic, walls & road
+  if (sirenGlow) {
+    const active = run || studio || menu;
+    const allowGlow = active && !cfg.calm && !mobile && cfg.quality && adaptiveTier === 0;
+    sirenGlow.position.set(x, jump + 2.5, -d);
+    sirenGlow.intensity = allowGlow ? (boost > 0 ? 4.5 : 2.6) : 0;
+    sirenGlow.color.set(
+      Math.sin(t * 15) > 0
+        ? [blue, red, yellow][cfg.lights]
+        : [red, blue, yellow][cfg.lights],
+    );
+  }
   if (gain) {
     gain.gain.setTargetAtTime(
       run && cfg.sound ? (boost > 0 ? 0.053 : 0.015) : 0,
@@ -3702,12 +3914,12 @@ function loop(now) {
     osc.frequency.value =
       boost > 0 && !bike ? 710 + 230 * Math.sin(t * 11) : 55 + v * 1.8;
   }
-  for (let p of [...parts])
+  // Pooled road chunk recycling: relocate in place instead of disposing & rebuilding inside the animation loop
+  for (let p of parts)
     if (p.position.z + d > 95) {
       let z = p.position.z - 300;
-      parts.splice(parts.indexOf(p), 1);
-      dispose(p);
-      block(z);
+      p.position.z = z;
+      p.position.x = pathX(-z);
     }
   sun.position.set(-21, 19, -25 - d);
   sun.target.position.set(0, 0, -d - 9);
@@ -3720,6 +3932,15 @@ function loop(now) {
     studio ? angle : menu ? -0.62 : -Math.atan(slope(d)) - roll * 0.17,
     menu ? 0 : -roll * (bike || small() ? 0.32 : 0.068),
   );
+  // Rotate GLB hero wheel meshes proportionally to vehicle speed
+  const glbHero = hero.getObjectByName("glbHero");
+  if (glbHero && run && v > 0.1) {
+    glbHero.traverse((o) => {
+      if (o.name && /wheel|tyre|tire/i.test(o.name)) {
+        o.rotation.x -= v * dt * 2.1;
+      }
+    });
+  }
   if (bike) {
     hero.children
       .filter((o) => o.name === "fire")
@@ -3784,3 +4005,11 @@ function loop(now) {
 }
 home();
 requestAnimationFrame(loop);
+// Preload high-detail GLB assets asynchronously when served over HTTP
+if (typeof location !== "undefined" && location.protocol !== "file:") {
+  window.__glb = { loadGLB, getLoadedCount };
+  Promise.all([
+    loadGLB("02_Vehicles/VEH_Ambulance_Core.glb"),
+    loadGLB("03_Environment/ENV_Landmark_RumiDarwaza.glb"),
+  ]);
+}
