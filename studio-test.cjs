@@ -1,6 +1,6 @@
 const { chromium } = require("playwright-core"),
   assert = require("node:assert/strict"),
-  url = require("url").pathToFileURL(
+  url = process.env.GAME_URL || require("url").pathToFileURL(
     require("path").resolve("index.html"),
   ).href;
 (async () => {
@@ -9,7 +9,7 @@ const { chromium } = require("playwright-core"),
     args: ["--enable-unsafe-swiftshader"],
   });
   try {
-    for (let mobile of [false, true]) {
+    for (let mobile of [true, false]) {
       let errors = [],
         p = await browser.newPage({
           viewport: mobile

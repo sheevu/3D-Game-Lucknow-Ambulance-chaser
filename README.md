@@ -6,7 +6,7 @@ Open index.html in a WebGL browser to play offline. The procedural Three.js mode
 
 ### Garage and Driver Studio
 
-Pick a driver, a crew member from Police, Security or Medical, and a vehicle from Core or Rescue. The bottom row returns to any equipped slot. Rotate with left and right arrows or drag. Use the middle preview button to cycle animations or open a side door. Select saves immediately to localStorage for the current browser and origin. File URL storage may change when moving the game.
+Pick a driver, a crew member from Police, Security or Medical, and a vehicle from Core or Rescue. The bottom row returns to any equipped slot. Rotate with left and right arrows or drag. Use the middle preview button to cycle animations or open a side door. Select saves immediately to localStorage for the current browser and origin. For reliable progress across reloads use a stable HTTP address. Direct file storage can reset even when reopening the same file. If storage is blocked, progress lasts only for the session.
 
 All 20 humans and the 108 Voxel Van are free. Victories pay 150 rescue points plus one point per 100 score. Other vehicles cost 125–250 points. Unlocking also equips the model. Open the mission briefing for upgrades and customisation. Body paint and stripe customisation apply to the 108 Voxel Van.
 
@@ -43,3 +43,5 @@ Use kick or punch just before a barricade to break it for points. Hospital Guard
 ### Local HTTP preview
 
 Run `node serve.cjs` from the checkout and open http://127.0.0.1:8089/. In another terminal run `node street-test.cjs` to check the served build at desktop, portrait and landscape sizes, including simultaneous touch steering and nitro.
+
+To test garage purchases on a stable origin, keep the server running and run `GAME_URL=http://127.0.0.1:8089/ node studio-test.cjs` in a POSIX shell. Without GAME_URL the studio test exercises direct file access.
