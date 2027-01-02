@@ -2,7 +2,7 @@ const { chromium } = require("playwright-core"),
   assert = require("node:assert/strict");
 (async () => {
   const b = await chromium.launch({
-    channel: "msedge",
+    ...process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "msedge" },
     args: ["--enable-unsafe-swiftshader"],
   });
   try {
@@ -18,7 +18,11 @@ const { chromium } = require("playwright-core"),
       p.on("console", (m) => {
         if (m.type() === "error") errors.push(m.text());
       });
-      p.setDefaultTimeout(8000);
+      if (process.env.LOW_GRAPHICS)
+        await p.addInitScript(() => {
+          if (!localStorage.sirenRush1) localStorage.sirenRush1 = '{"quality":false}';
+        });
+      p.setDefaultTimeout(Number(process.env.UI_TIMEOUT) || 8000);
       await p.goto(process.env.GAME_URL || "http://127.0.0.1:8089/");
       await p.getByText("Start rescue", { exact: false }).click();
       await p.locator("section .gold").click();

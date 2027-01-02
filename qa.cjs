@@ -2,6 +2,8 @@ let fs = require("fs"),
   source = fs.readFileSync("game.js", "utf8");
 let tests = `
 function check(ok,name){if(!ok)throw Error(name);console.log(name)}
+let repaired=restore({cameraMode:2,cash:321,driver:99,member:null,owned:[22,22,-1],vehicle:22,paint:55})
+check(repaired.cameraMode===2&&repaired.cash===321&&repaired.driver===0&&repaired.member===15&&repaired.vehicle===22&&repaired.owned.length===2&&repaired.paint===0,"repair partial saves")
 check(designs.length===102,"102 procedural designs")
 for(let i=0;i<designs.length;i++){
   showDesign(i)
@@ -21,7 +23,7 @@ live.animate(1,2,1,4);check(live.wheels[0].rotation.x!==0&&(id===26?live.mate.po
 }
 cfg.vehicle=26;start();keys.ArrowRight=true;tick(.016);check(cap()===75&&steering>0&&steering<1&&x>0,'rescue bike lean')
 cfg.vehicle=20;cfg.driver=0;cfg.member=15;start()
-let sceneCount=S.children.length;pause();hud();start();check(S.children.length===sceneCount&&parts.length===3&&hero.children.length===1&&!attack&&!cool&&!pulse&&!jet,'restart scene clean')
+keys.ShiftRight=true;check(down("ShiftLeft"),"right shift boost");let sceneCount=S.children.length;pause();hud();start();check(S.children.length===sceneCount&&parts.length===3&&hero.children.length===1&&!attack&&!cool&&!pulse&&!jet,'restart scene clean')
 function resetLane(driver,crew,vehicle=20){
 cfg.driver=driver;cfg.member=crew;cfg.vehicle=vehicle
 traffic.forEach(o=>dispose(o.p));traffic=[];keys={};d=x=v=hits=score=slow=attack=steering=cool=boost=jet=jump=vy=skip=loadTime=0;comboTime=0;remain=60;next=500;power=100;health=cap()
@@ -88,7 +90,7 @@ fs.writeFileSync(
 );
 (async () => {
   let b = await require("playwright-core").chromium.launch({
-      channel: "msedge",
+      ...process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "msedge" },
       args: [
         "--enable-unsafe-swiftshader",
         "--autoplay-policy=no-user-gesture-required",

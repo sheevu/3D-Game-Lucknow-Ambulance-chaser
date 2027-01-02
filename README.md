@@ -13,7 +13,7 @@ All 20 humans and the 108 Voxel Van are free. Victories pay 150 rescue points pl
 ### Play
 
 - Rescue takes you 2,500 metres in 60 seconds. Complete each city to unlock the next. The route is fictional.
-- Auto acceleration is on. Use ← and → to steer, ↑ for extra acceleration and ↓ to brake. Space jumps. Hold left Shift to use Siren-Nitro. Release to conserve fuel.
+- Auto acceleration is on. Use ← and → to steer, ↑ for extra acceleration and ↓ to brake. Space jumps. Hold either Shift to use Siren-Nitro. Release to conserve fuel.
 - A kicks left, D kicks right, W punches, and S plays the double horn. C cycles scenic, chase and overhead cameras. Esc pauses or resumes.
 - On touchscreens hold the left steering and brake buttons or the right Nitro button. Tap the other actions. Vibration depends on browser and hardware support.
 - Medkits restore stability and add three seconds. Canisters recharge nitro. Chain close passes, drifts, ramp jumps, ring boosts and takedowns within four seconds to build a multiplier up to 5×.
@@ -28,7 +28,7 @@ Use Node 24 and npm. The checked-in build runs without installing development de
     npm run build
     npm test
 
-The build bundles game.js into shell.html using esbuild. Tests require Microsoft Edge installed locally. qa.cjs runs instrumented checks in an isolated browser including a simulated route. studio-test.cjs exercises the built file at 1280×720 and 390×844 and uses test-only browser storage to fund a purchase. It records screenshots and estimates frame rate using animation callbacks. Headless measurements do not establish physical-device performance.
+The build bundles game.js into shell.html using esbuild. Tests use Microsoft Edge by default. Set CHROME_PATH to a Chromium executable to override it. On slower software renderers, set LOW_GRAPHICS=1 and UI_TIMEOUT=60000 for the studio and street tests. qa.cjs runs instrumented checks in an isolated browser including a simulated route. studio-test.cjs exercises the built file at 1280×720 and 390×844 and uses test-only browser storage to fund a purchase. It records screenshots and estimates frame rate using animation callbacks. Headless measurements do not establish physical-device performance.
 
 The source uses shared geometry, grouped voxel parts, instanced foliage, pooled effects, a capped pixel ratio and distance-based visibility. Saved games are local to the browser. There is no backend.
 

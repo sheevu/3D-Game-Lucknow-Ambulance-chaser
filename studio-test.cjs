@@ -5,7 +5,7 @@ const { chromium } = require("playwright-core"),
   ).href;
 (async () => {
   let browser = await chromium.launch({
-    channel: "msedge",
+    ...process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "msedge" },
     args: ["--enable-unsafe-swiftshader"],
   });
   try {
@@ -17,7 +17,11 @@ const { chromium } = require("playwright-core"),
             : { width: 1280, height: 720 },
           hasTouch: mobile,
         });
-      p.setDefaultTimeout(12000);
+      if (process.env.LOW_GRAPHICS)
+        await p.addInitScript(() => {
+          if (!localStorage.sirenRush1) localStorage.sirenRush1 = '{"quality":false}';
+        });
+      p.setDefaultTimeout(Number(process.env.UI_TIMEOUT) || 12000);
       p.on("pageerror", (e) => {
         console.log(e.message);
         errors.push(e.message);

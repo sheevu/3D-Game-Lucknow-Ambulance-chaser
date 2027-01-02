@@ -21,6 +21,7 @@ const cities = ["Lucknow", "Mumbai", "Delhi", "Kanpur"],
   pi = Math.PI;
 let cfg = {
   open: 0,
+  cameraMode: 0,
   cash: 0,
   decal: 0,
   medic: 0,
@@ -37,10 +38,14 @@ let cfg = {
   steady: false,
   calm: false,
   high: false,
-  ...JSON.parse(localStorage.sirenRush1 || "{}"),
+
 };
 function save() {
-  localStorage.sirenRush1 = JSON.stringify(cfg);
+  try {
+    localStorage.sirenRush1 = JSON.stringify(cfg);
+  } catch {
+    console.warn("Storage unavailable. Progress lasts for this session only.");
+  }
 }
 let city = 0,
   bike = false,
@@ -639,10 +644,34 @@ const catalog = [
   cost,
   tab: i < 20 ? Math.floor(i / 5) : i < 23 ? 4 : 5,
 }));
-cfg.driver ??= 0;
-cfg.member ??= 15;
-cfg.vehicle ??= 20;
-cfg.owned ??= [20];
+function restore(raw) {
+  const result = { ...cfg };
+  const valid = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
+  for (const key of Object.keys(result)) {
+    const value = raw?.[key];
+    if (typeof result[key] === "boolean") {
+      if (typeof value === "boolean") result[key] = value;
+    } else {
+      const limit = key === "cash" ? Number.MAX_SAFE_INTEGER :
+        ["lights", "decal", "cameraMode"].includes(key) ? 2 : 3;
+      if (valid(value, 0, limit)) result[key] = value;
+    }
+  }
+  result.driver = valid(raw?.driver, 0, 4) ? raw.driver : 0;
+  result.member = valid(raw?.member, 5, 19) ? raw.member : 15;
+  result.owned = [20];
+  if (Array.isArray(raw?.owned))
+    for (const id of raw.owned)
+      if (valid(id, 21, catalog.length - 1) && !result.owned.includes(id))
+        result.owned.push(id);
+  result.vehicle = result.owned.includes(raw?.vehicle) ? raw.vehicle : 20;
+  return result;
+}
+try {
+  cfg = restore(JSON.parse(localStorage.sirenRush1 || "{}"));
+} catch {
+  cfg = restore({});
+}
 const drive = () => cfg.driver,
   member = () => cfg.member,
   van = () => cfg.vehicle,
@@ -1514,7 +1543,7 @@ let cameraMode = cfg.cameraMode ?? 0,
   ringIndex = 0;
 const held = new Map();
 function down(key) {
-  if (keys[key]) return true;
+  if (keys[key] || (key === "ShiftLeft" && keys.ShiftRight)) return true;
   for (const button of held.values()) if (button === key) return true;
   return false;
 }
@@ -2360,7 +2389,7 @@ function player() {
     hero.add(live.p);
   }
 }
-function world() {
+function world(preview = true) {
   pulse = 0;
   if (road) {
     rain.geometry.dispose();
@@ -2412,6 +2441,7 @@ function world() {
   );
   rain.visible = city === 1;
   player();
+  if (!preview) return;
   for (let [x, z, k] of [
     [-5, -12, "bus"],
     [5, -17, "auto"],
@@ -3115,6 +3145,11 @@ function brief() {
   );
 }
 function pause() {
+  // A hidden tab can stop rendering before the next audio update.
+  if (gain) {
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+  }
   actions = [];
   panel(
     "pause",
@@ -3142,9 +3177,7 @@ function start() {
     osc.start();
   }
   ctx?.resume();
-  world();
-  traffic.forEach((o) => dispose(o.p));
-  traffic = [];
+  world(false);
   d =
     x =
     v =
@@ -3650,6 +3683,9 @@ onkeyup = (e) => (keys[e.code] = false);
 onblur = () => {
   if (state === "play") pause();
 };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state === "play") pause();
+});
 onpointerdown = (e) => {
   if (!e.target.closest("button,section"))
     drag = { id: e.pointerId, a: e.clientX, x, angle, goal: x };
@@ -3668,7 +3704,7 @@ let lastShadow = -Infinity,
   cam = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  let dt = Math.min(1, (now - last) / 1000);
+  let dt = T.MathUtils.clamp((now - last) / 1000, 0, 1);
   last = now;
   t += dt;
   if (state === "studio") {
