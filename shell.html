@@ -1,4 +1,4 @@
-<!doctype html><html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Siren Rush • India</title><style>
+<!doctype html><html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Siren Rush • India</title><style>
 @font-face{font-family:race;src:url(data:font/woff2;base64,FONT1)}@font-face{font-family:body;src:url(data:font/woff2;base64,FONT2)}
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#101a31;color:white;font:17px body;overflow:hidden}canvas,#ui,.shade{position:absolute;inset:0}#ui{background:linear-gradient(90deg,#071329fa,#0a1833dd 23%,transparent 65%),linear-gradient(0deg,#07132999,transparent 25%)}#ui.play{background:linear-gradient(#06152dbb,transparent 21%)}#ui.modal{background:#071329bc;display:grid;place-items:center}
 nav,footer,.row{display:flex;align-items:center;gap:12px}nav,footer{position:absolute;left:5%;right:5%;top:5%;justify-content:space-between}footer{top:auto;bottom:5%}button,.box{border:1px solid #ffffff45;background:#10213be8;color:white;padding:13px 20px;border-radius:10px;font:20px race;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 0 #030c2038}button:hover{background:#29476b}button:active{transform:translateY(3px)}button:disabled{opacity:.55;cursor:default}.gold,.gold:hover{color:#10192e;background:#ffd23b;border:0;box-shadow:0 5px #d88716;font-size:27px}.gold:hover{background:#ffe36d}
@@ -49,9 +49,14 @@ body:has(.locked)>canvas{filter:saturate(.36) brightness(.78)}
 .boosting .game:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(from 12deg at 50% 42%,transparent 0 5deg,#dcfaff99 5.1deg 5.22deg,transparent 5.3deg 11deg);mask-image:radial-gradient(ellipse,transparent 48%,black 98%)}
 @media(any-pointer:coarse),(max-width:760px){
 .game .fight{display:none}
-.pad{display:flex;position:absolute;bottom:max(9px,env(safe-area-inset-bottom));gap:4px;flex-wrap:wrap;justify-content:center;align-items:center}
-.leftPad{left:6px;width:140px}
-.rightPad{right:6px;width:176px}
+.pad{display:flex;position:absolute;bottom:max(9px,env(safe-area-inset-bottom));gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+.leftPad{left:max(6px,env(safe-area-inset-left));width:152px}
+.rightPad{right:max(6px,env(safe-area-inset-right));width:184px}
+.pad.simplePad .rightPad{width:152px;flex-wrap:nowrap}
+.pad.simplePad .leftPad{flex-wrap:nowrap}
+.pad.simplePad button.ArrowLeft,.pad.simplePad button.ArrowRight,.pad.simplePad button.Space,.pad.simplePad button.ShiftLeft{width:72px;height:72px;font-size:15px}
+.tutBanner{position:absolute;top:max(72px,14%);left:50%;transform:translateX(-50%);z-index:20;background:#071329e0;border:2px solid #ffd23b;color:#fff;padding:8px 16px;border-radius:10px;font:16px body;letter-spacing:.3px;text-align:center;max-width:90vw;pointer-events:none;box-shadow:0 6px 20px #0006}
+.tutBanner:empty{display:none}
 .game .pad button{margin:0;padding:0;min-width:0;flex:none;width:56px;height:56px;touch-action:none;border-radius:50%;font:16px race;color:white;background:#07172c9c;border:2px solid #fff9;box-shadow:inset 0 -5px #07111947;user-select:none}
 .game .pad :is(.Space,.ShiftLeft,.ArrowLeft,.ArrowRight){width:68px;height:68px}
 .game .pad .ShiftLeft{background:#006bc3b8;border-color:#60eaff}
